@@ -231,10 +231,22 @@ class Run:
             out = self.objc(a, self.string(b), c, d, e)
             if out is None:
                 return
+        elif func.startswith('_objc_msgSend$'):
+            out = self.objc(a, func[14:], c, d, e)
+            if out is None:
+                return
         elif func == '_objc_msgSendSuper2':
             out = self.read(a)
-        elif func in ('_objc_alloc', '_objc_alloc_init'):
-            out = self.new(self.objects[a].lstrip('+'))
+        elif func == '_objc_opt_class':
+            out = self.objc(a, 'class', 0, 0, 0)
+        elif func == '_objc_opt_self':
+            out = a
+        elif func == '_objc_opt_isKindOfClass':
+            out = self.objc(a, 'isKindOfClass:', b, 0, 0)
+        elif func == '_objc_opt_respondsToSelector':
+            out = 0
+        elif func in ('_objc_alloc', '_objc_alloc_init', '_objc_allocWithZone', '_objc_opt_new'):
+            out = self.new(self.objects[a].lstrip('+')) if a else 0
         elif func == '_SecItemCopyMatching':
             out = (-25300)&0xffffffff  # empty test keychain
         elif func in ('_SecItemDelete','_SecItemUpdate'):
@@ -255,7 +267,7 @@ class Run:
             cpu.mem_write(a, encode(self.read(b)))
         elif func == '_objc_loadWeakRetained':
             out = self.read(a)
-        elif re.match(r'_objc_(?:retain|release|autorelease|destroyWeak|unsafeClaim)', func):
+        elif re.match(r'_objc_(?:retain|release|autorelease|destroyWeak|unsafeClaim|claim)', func):
             out = a
         elif func.startswith('_CGRectGet'):
             self.floats(self.f({'MinX':0,'MinY':1,'Width':2,'Height':3}[func[10:]]))
