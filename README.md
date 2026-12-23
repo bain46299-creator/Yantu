@@ -2,6 +2,13 @@
 
 # 沿途地图 · Yantu
 
+**[下载 iPhone 版 IPA](https://github.com/bain46299-creator/Yantu/releases/latest/download/Yantu-2.5-unsigned.ipa)**　·　**[下载安卓版 APK](https://github.com/bain46299-creator/Yantu/releases/latest/download/Yantu-Android-2.5-debug.apk)**
+
+[iPhone 简洁版 IPA · iOS 16.4+](https://github.com/bain46299-creator/Yantu/releases/latest/download/YantuBasic-2.5-unsigned.ipa)　·　[全部安装包与更新说明](https://github.com/bain46299-creator/Yantu/releases/latest)
+
+- **iPhone**　iOS 26 及以上。用 Safari 下载后，在「文件」里将 IPA 导入全能签，用自己的有效证书和描述文件签名安装。GitHub 自动提供的 Source code 压缩包只包含项目源码。
+- **Android**　Android 8.0 及以上。下载 APK 后从文件管理器打开并按系统提示安装。此版本使用调试签名，仅供测试。
+
 一款中文原生地图应用。轻点地图上的地点，或在任意位置长按落点，选择驾车、步行、公交、骑行或电瓶车。可以手动选起点，无需注册账号。
 
 | 2.5 功能 | iPhone | Android 测试版 |
@@ -14,7 +21,7 @@
 | 电瓶车 | 中国大陆，需高德地图 | 中国大陆，需高德地图 |
 | 街景与卫星 | Apple 环视、外部街景、系统卫星图与可选 TomTom | 打开 Google 地图查看，取决于网络和当地覆盖 |
 
-## 快速开始
+## 从源码构建
 
 - **Android**　用 Android Studio 打开 [android](android)，保持仓库目录结构。也可以使用 JDK 17 或 21、Android SDK 35 和 Build Tools 35.0.0，在 android 目录运行以下命令。Windows 使用 gradlew.bat。
 
