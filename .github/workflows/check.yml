@@ -91,3 +91,61 @@ jobs:
             ios/build/basic/YantuBasic-2.5-unsigned.ipa
           retention-days: 7
           if-no-files-found: error
+  release:
+    needs: [android, shared-checks, ios]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download build artifacts and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p dist/ios dist/android
+          gh run download "$RUN_ID" -n Yantu-iOS-unsigned -D dist/ios
+          gh run download "$RUN_ID" -n Yantu-Android-debug -D dist/android
+          cp dist/ios/native/Yantu-2.5-unsigned.ipa dist/Yantu-2.5-unsigned.ipa
+          cp dist/ios/basic/YantuBasic-2.5-unsigned.ipa dist/YantuBasic-2.5-unsigned.ipa
+          cp dist/android/app-debug.apk dist/Yantu-Android-2.5-debug.apk
+          TAG="v2.5.1"
+          TITLE="沿途地图 2.5.1（iOS + Android 优化修复版）"
+          cat > dist/notes.md <<'EOF'
+          ## 更新内容
+
+          ### iOS（Xcode 26 编译 + ARM64 自动化验证）
+          - 启用后台音频模式（`audio`）与播放会话配置，修复锁屏状态下导航语音播报被静音的问题
+          - 导航期间保持屏幕常亮（`idleTimerDisabled`），结束或到达目的地后自动恢复
+          - 修复临时精确定位回调在后台线程操作 UIKit、分享空链接崩溃、非 HTTP 响应强转 `statusCode` 等问题
+          - 修复瞬时 `kCLErrorLocationUnknown` 误清空定位、跨日界线长按落点失效、语音输入重复回调、账号页定时器泄漏、CarPlay 估算边界与海外 POI 名称回退等问题
+
+          ### Android（SDK 35 构建 + 19 项单元测试与 Lint 通过）
+          - 修复跨日界线长按崩溃、POI 属性类型异常、小窗/分屏 `fit()` 越界、URL 坐标科学计数法与 Polyline6 大增量解码问题
+          - 优化搜索并发锁与 LRU 缓存，取消排队搜索时回滚限频槽，支持全角空格坐标输入
+          - 接入 Android 12+ `FUSED_PROVIDER`、定位开关关闭即时提示、横屏异形屏安全区适配、2D/3D 手势状态同步、平滑面板拖拽以及自定义起终点一键交换功能
+
+          ### 下载说明
+          - `Yantu-2.5-unsigned.ipa`：iPhone 完整版未签名包（iOS 26+，需自签安装）
+          - `YantuBasic-2.5-unsigned.ipa`：iPhone 简洁版未签名包（iOS 16.4+，需自签安装）
+          - `Yantu-Android-2.5-debug.apk`：Android 测试版安装包（Android 8.0+）
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/Yantu-2.5-unsigned.ipa \
+              dist/YantuBasic-2.5-unsigned.ipa \
+              dist/Yantu-Android-2.5-debug.apk \
+              --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file dist/notes.md
+          else
+            gh release create "$TAG" \
+              dist/Yantu-2.5-unsigned.ipa \
+              dist/YantuBasic-2.5-unsigned.ipa \
+              dist/Yantu-Android-2.5-debug.apk \
+              --target main \
+              --title "$TITLE" \
+              --notes-file dist/notes.md
+          fi
