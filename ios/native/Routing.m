@@ -127,23 +127,30 @@ static YTPath *YTSystemPath(MKRoute *native) {
         _systemTask = [[MKDirections alloc] initWithRequest:request];
         [_systemTask
             calculateDirectionsWithCompletionHandler:^(MKDirectionsResponse *response, NSError *error) {
-                YTDirections *operation = owner;
-                if (!operation || !operation.systemTask)
-                    return;
-                if (error) {
-                    done(nil);
-                    return;
-                }
-                NSMutableArray *valid = [NSMutableArray array];
-                for (MKRoute *item in response.routes) {
-                    YTPath *path = YTSystemPath(item);
-                    if (path)
-                        [valid addObject:path];
-                    if (valid.count == 3)
-                        break;
-                }
-                operation.choices = [valid copy];
-                done(valid.firstObject);
+                void (^finish)(void) = ^{
+                    YTDirections *operation = owner;
+                    if (!operation || !operation.systemTask)
+                        return;
+                    operation.systemTask = nil;
+                    if (error) {
+                        done(nil);
+                        return;
+                    }
+                    NSMutableArray *valid = [NSMutableArray array];
+                    for (MKRoute *item in response.routes) {
+                        YTPath *path = YTSystemPath(item);
+                        if (path)
+                            [valid addObject:path];
+                        if (valid.count == 3)
+                            break;
+                    }
+                    operation.choices = [valid copy];
+                    done(valid.firstObject);
+                };
+                if (NSThread.isMainThread)
+                    finish();
+                else
+                    dispatch_async(dispatch_get_main_queue(), finish);
             }];
         return;
     }

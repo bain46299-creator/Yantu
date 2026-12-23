@@ -355,6 +355,10 @@ class Run:
         self.center=(31.23,121.47)
         self.send(self.root,'ytEvaluateArea')
         assert self.allocations.count('MKMapView')==3
+        look_before=self.allocations.count('MKLookAroundSceneRequest')
+        self.send(self.root,'ytStreet')
+        assert self.allocations.count('MKLookAroundSceneRequest')==look_before
+        assert self.calls.count(('YTMapViewController','ytStreetOptions:message:'))==3
         # Selecting overseas imagery without a TomTom key must never open a credential sheet.
         self.center=(40.714,-74.006)
         self.send(self.root,'ytEvaluateArea')

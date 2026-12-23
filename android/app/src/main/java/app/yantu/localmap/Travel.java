@@ -108,8 +108,23 @@ final class Travel {
         return "https://www.google.com/maps/dir/?api=1&travelmode="+mode.google
                 +"&destination="+end.pair()+(custom==null?"":"&origin="+custom.pair());
     }
+    static String amapWeb(Place custom, Place end, Mode mode) {
+        if (end == null || mode == null) return null;
+        String m = mode == Mode.CAR ? "car" : mode == Mode.BUS ? "bus" : mode == Mode.WALK ? "walk" : "ride";
+        return "https://uri.amap.com/navigation?"
+                + (custom == null ? "" : "from=" + coord(custom.lon) + "," + coord(custom.lat) + "&")
+                + "to=" + coord(end.lon) + "," + coord(end.lat)
+                + "&mode=" + m + "&coordinate=wgs84&src=Yantu&callnative=1";
+    }
     static String street(Place p) {
         return "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint="+p.pair();
+    }
+    static String chinaStreet(Place p, boolean baidu) {
+        if (baidu) return "https://api.map.baidu.com/marker?location=" + coord(p.lat) + "," + coord(p.lon)
+                + "&title=" + encode("查看街景") + "&content=" + encode("选定位置")
+                + "&output=html&coord_type=wgs84&src=webapp.yantu.localmap";
+        return "https://uri.amap.com/marker?position=" + coord(p.lon) + "," + coord(p.lat)
+                + "&coordinate=wgs84&src=Yantu&callnative=1";
     }
     static String share(Place p) {
         String lat = coord(p.lat), lon = coord(p.lon);

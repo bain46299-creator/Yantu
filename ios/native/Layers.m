@@ -81,6 +81,10 @@
         [self ytStreetOptions:target message:@"韩国可优先尝试 Kakao 路景，Apple 环视覆盖有限。"];
         return;
     }
+    if (YTMainland(target.latitude, target.longitude)) {
+        [self ytStreetOptions:target message:@"中国大陆暂无 Apple 环视，可在百度地图或高德地图查看此处。"];
+        return;
+    }
     [self ytRequestStreet:target];
 }
 - (void)ytRequestStreet:(CLLocationCoordinate2D)target {
@@ -116,44 +120,46 @@
     __weak MKLookAroundSceneRequest *current = _street;
     __weak YTMapViewController *owner = self;
     [_street getSceneWithCompletionHandler:^(MKLookAroundScene *scene, NSError *error) {
-        YTMapViewController *vc = owner;
-        if (!vc || vc->_detached || !current || vc->_street != current)
-            return;
-        [NSObject cancelPreviousPerformRequestsWithTarget:vc
-                                                 selector:@selector(ytStreetTimeout:)
-                                                   object:current];
-        vc->_street = nil;
-        BOOL missing = !error || ([error.domain isEqualToString:MKErrorDomain] &&
-                                  error.code == MKErrorPlacemarkNotFound);
-        if (!scene && missing && vc->_streetAttempt < 4) {
-            ++vc->_streetAttempt;
-            [vc ytNotice:@"正在查找附近道路…" transient:NO];
-            [vc ytProbeStreet];
-            return;
-        }
-        vc->_look.enabled = YES;
-        [vc ytHideNotice];
-        if (!scene) {
-            [vc ytStreetOptions:target
-                        message:missing ? @"附近暂无 Apple 环视。"
-                                : [error.domain isEqualToString:NSURLErrorDomain]
-                                    ? @"Apple 环视网络请求失败。"
-                                    : @"Apple 环视服务暂不可用。"];
-            return;
-        }
-        if (vc.presentedViewController || !vc.view.window)
-            return;
-        MKLookAroundViewController *look = [[MKLookAroundViewController alloc] initWithScene:scene];
-        look.navigationEnabled = YES;
-        look.showsRoadLabels = YES;
-        look.title = vc->_streetAttempt ? @"附近街景" : @"环视";
-        look.navigationItem.rightBarButtonItem =
-            [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                                                          target:vc
-                                                          action:@selector(ytEndStreet)];
-        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:look];
-        nav.modalPresentationStyle = UIModalPresentationFullScreen;
-        [vc presentViewController:nav animated:YES completion:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTMapViewController *vc = owner;
+            if (!vc || vc->_detached || !current || vc->_street != current)
+                return;
+            [NSObject cancelPreviousPerformRequestsWithTarget:vc
+                                                     selector:@selector(ytStreetTimeout:)
+                                                       object:current];
+            vc->_street = nil;
+            BOOL missing = !error || ([error.domain isEqualToString:MKErrorDomain] &&
+                                      error.code == MKErrorPlacemarkNotFound);
+            if (!scene && missing && vc->_streetAttempt < 4) {
+                ++vc->_streetAttempt;
+                [vc ytNotice:@"正在查找附近道路…" transient:NO];
+                [vc ytProbeStreet];
+                return;
+            }
+            vc->_look.enabled = YES;
+            [vc ytHideNotice];
+            if (!scene) {
+                [vc ytStreetOptions:target
+                            message:missing ? @"附近暂无 Apple 环视。"
+                                    : [error.domain isEqualToString:NSURLErrorDomain]
+                                        ? @"Apple 环视网络请求失败。"
+                                        : @"Apple 环视服务暂不可用。"];
+                return;
+            }
+            if (vc.presentedViewController || !vc.view.window)
+                return;
+            MKLookAroundViewController *look = [[MKLookAroundViewController alloc] initWithScene:scene];
+            look.navigationEnabled = YES;
+            look.showsRoadLabels = YES;
+            look.title = vc->_streetAttempt ? @"附近街景" : @"环视";
+            look.navigationItem.rightBarButtonItem =
+                [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                                                              target:vc
+                                                              action:@selector(ytEndStreet)];
+            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:look];
+            nav.modalPresentationStyle = UIModalPresentationFullScreen;
+            [vc presentViewController:nav animated:YES completion:nil];
+        });
     }];
 }
 - (void)ytEndStreet {

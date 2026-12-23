@@ -44,6 +44,63 @@ static inline bool YTBuildRideURL(char *out, size_t cap, bool navigate, bool cus
     return true;
 }
 
+// Universal/web fallback when the Amap app scheme cannot be opened on the device.
+static inline bool YTBuildRideWebURL(char *out, size_t cap, bool customOrigin, double fromLat,
+                                     double fromLon, double toLat, double toLon) {
+    if (!out || !cap)
+        return false;
+    out[0] = 0;
+    if (!YTPointInRange(toLat, toLon) || (customOrigin && !YTPointInRange(fromLat, fromLon)))
+        return false;
+    int n;
+    if (customOrigin)
+        n = snprintf(out, cap,
+                     "https://uri.amap.com/navigation?from=%.7f,%.7f&to=%.7f,%.7f&mode=ride&"
+                     "coordinate=wgs84&src=Yantu&callnative=1",
+                     fromLon, fromLat, toLon, toLat);
+    else
+        n = snprintf(out, cap,
+                     "https://uri.amap.com/navigation?to=%.7f,%.7f&mode=ride&"
+                     "coordinate=wgs84&src=Yantu&callnative=1",
+                     toLon, toLat);
+    if (n <= 0 || (size_t)n >= cap) {
+        out[0] = 0;
+        return false;
+    }
+    return true;
+}
+
+// Baidu Maps riding handoff fallback when Baidu Maps is installed on the device.
+static inline bool YTBuildBaiduRideURL(char *out, size_t cap, bool navigate, bool customOrigin,
+                                       double fromLat, double fromLon, double toLat, double toLon) {
+    if (!out || !cap)
+        return false;
+    out[0] = 0;
+    if (!YTPointInRange(toLat, toLon) || (customOrigin && (!YTPointInRange(fromLat, fromLon) || navigate)))
+        return false;
+    int n;
+    if (navigate)
+        n = snprintf(out, cap,
+                     "baidumap://map/ridenavi?destination=%.7f,%.7f&coord_type=wgs84&"
+                     "src=ios.yantu.localmap",
+                     toLat, toLon);
+    else if (customOrigin)
+        n = snprintf(out, cap,
+                     "baidumap://map/direction?origin=%.7f,%.7f&destination=%.7f,%.7f&"
+                     "coord_type=wgs84&mode=riding&src=ios.yantu.localmap",
+                     fromLat, fromLon, toLat, toLon);
+    else
+        n = snprintf(out, cap,
+                     "baidumap://map/direction?destination=%.7f,%.7f&coord_type=wgs84&"
+                     "mode=riding&src=ios.yantu.localmap",
+                     toLat, toLon);
+    if (n <= 0 || (size_t)n >= cap) {
+        out[0] = 0;
+        return false;
+    }
+    return true;
+}
+
 // Avoid a meaningless intercontinental directions request when browsing from the mainland.
 // This only suppresses automatic requests. A manual request remains possible.
 static inline bool YTRemotePreview(double lat1, double lon1, double lat2, double lon2) {

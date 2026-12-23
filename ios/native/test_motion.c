@@ -45,6 +45,17 @@ int main(void) {
     assert(!YTBuildRideURL(url,sizeof(url),true,true,30.17,120.26,30.25,120.20));
     assert(!YTBuildRideURL(url,sizeof(url),true,false,0,0,NAN,120));
     assert(!YTBuildRideURL(url,12,false,false,0,0,30.25,120.20) && !url[0]);
+    assert(YTBuildRideWebURL(url,sizeof(url),false,0,0,30.25,120.20));
+    assert(!strcmp(url,"https://uri.amap.com/navigation?to=120.2000000,30.2500000&mode=ride&coordinate=wgs84&src=Yantu&callnative=1"));
+    assert(YTBuildRideWebURL(url,sizeof(url),true,30.17,120.26,30.25,120.20));
+    assert(!strcmp(url,"https://uri.amap.com/navigation?from=120.2600000,30.1700000&to=120.2000000,30.2500000&mode=ride&coordinate=wgs84&src=Yantu&callnative=1"));
+    assert(!YTBuildRideWebURL(url,sizeof(url),true,NAN,120.26,30.25,120.20));
+    assert(!YTBuildRideWebURL(url,20,false,0,0,30.25,120.20) && !url[0]);
+    assert(YTBuildBaiduRideURL(url,sizeof(url),true,false,0,0,30.25,120.20));
+    assert(!strcmp(url,"baidumap://map/ridenavi?destination=30.2500000,120.2000000&coord_type=wgs84&src=ios.yantu.localmap"));
+    assert(YTBuildBaiduRideURL(url,sizeof(url),false,true,30.17,120.26,30.25,120.20));
+    assert(strstr(url,"baidumap://map/direction?origin=30.1700000,120.2600000&destination=30.2500000,120.2000000&coord_type=wgs84&mode=riding"));
+    assert(!YTBuildBaiduRideURL(url,sizeof(url),true,true,30.17,120.26,30.25,120.20));
     assert(YTRemotePreview(30.2,120.2,40.714,-74.006));
     assert(!YTRemotePreview(31.23,121.47,30.17,120.26));
     assert(!YTRemotePreview(0,179.98,0,-179.99));

@@ -119,7 +119,7 @@ typedef enum { Browse, Find, Detail, Guide } Page;
     YTPath *_displayed;
     CADisplayLink *_link;
     double _height, _target, _speed, _begin, _time, _damping, _width, _available, _panelWidth;
-    BOOL _dragging, _followFirst, _restoreTrip, _started, _detached;
+    BOOL _dragging, _followFirst, _restoreTrip, _started, _detached, _bikeAreaSupported;
     NSInteger _slot;
     Page _page;
     YTVoiceInput *_voice;
@@ -140,6 +140,7 @@ typedef enum { Browse, Find, Detail, Guide } Page;
 - (void)ytUseSystemPhoto:(YTLayer)layer;
 - (void)ytProbeStreet;
 - (void)ytStreetOptions:(CLLocationCoordinate2D)point message:(NSString *)reason;
+- (BOOL)ytBikeArea;
 @end
 
 @implementation YTMapViewController
@@ -496,6 +497,8 @@ typedef enum { Browse, Find, Detail, Guide } Page;
         text = [NSString stringWithFormat:@"± %.0f 米", fix.horizontalAccuracy];
     [_accuracy setTitle:text forState:UIControlStateNormal];
     _accuracy.accessibilityLabel = [@"定位精度 " stringByAppendingString:text];
+    if (_page == Detail && _trip.mode == YTElectricMode && [self ytBikeArea] != _bikeAreaSupported)
+        [self ytRender];
     if (_page == Detail && !_trip.route && _trip.waiting && !_trip.usable) {
         UILabel *waiting = (UILabel *)[_body viewWithTag:701];
         waiting.text = !auth ? @"选择出发地以获取路线"
@@ -781,19 +784,21 @@ typedef enum { Browse, Find, Detail, Guide } Page;
         __weak MKLocalSearch *current = _localQuery;
         __weak YTMapViewController *owner = self;
         [_localQuery startWithCompletionHandler:^(MKLocalSearchResponse *response, NSError *error) {
-            YTMapViewController *vc = owner;
-            if (!vc || !current || vc->_detached || vc->_localQuery != current || vc->_page != Find)
-                return;
-            vc->_localQuery = nil;
-            NSMutableArray *valid = [NSMutableArray array];
-            for (MKMapItem *place in response.mapItems)
-                if (YTValidPlace(place))
-                    [valid addObject:place];
-            vc->_results = valid;
-            vc->_hint = error && error.code != MKErrorPlacemarkNotFound
-                            ? @"搜索暂不可用，请检查网络"
-                            : (inView ? @"此区域没有结果，试试全国搜索" : @"试试加上城市名，或切换到全球");
-            [vc ytRender];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                YTMapViewController *vc = owner;
+                if (!vc || !current || vc->_detached || vc->_localQuery != current || vc->_page != Find)
+                    return;
+                vc->_localQuery = nil;
+                NSMutableArray *valid = [NSMutableArray array];
+                for (MKMapItem *place in response.mapItems)
+                    if (YTValidPlace(place))
+                        [valid addObject:place];
+                vc->_results = valid;
+                vc->_hint = error && error.code != MKErrorPlacemarkNotFound
+                                ? @"搜索暂不可用，请检查网络"
+                                : (inView ? @"此区域没有结果，试试全国搜索" : @"试试加上城市名，或切换到全球");
+                [vc ytRender];
+            });
         }];
         return;
     }
@@ -820,17 +825,28 @@ typedef enum { Browse, Find, Detail, Guide } Page;
     _manualPan = NO;
     NSInteger slot = _slot;
     _slot = 0;
+    if (slot >= 4 && _trip.destination) {
+        [self ytCancelFeature];
+        [_voice stop];
+        [_field resignFirstResponder];
+        _field.text = @"";
+        [_localQuery cancel];
+        _localQuery = nil;
+        [_search cancel];
+        _search = nil;
+        _results = nil;
+        _scope = 0;
+        _page = Detail;
+        if (slot == 5) {
+            SaveFirst(@"history", item);
+            [_trip preview:item mode:_trip.mode];
+        } else {
+            _trip.origin = item;
+            [_trip preview:_trip.destination mode:_trip.mode];
+        }
+        return;
+    }
     [self ytBrowse];
-    if (slot == 5 && _trip.destination) {
-        SaveFirst(@"history", item);
-        [_trip preview:item mode:_trip.mode];
-        return;
-    }
-    if (slot == 4 && _trip.destination) {
-        _trip.origin = item;
-        [_trip preview:_trip.destination mode:_trip.mode];
-        return;
-    }
     if (slot && slot < 4) {
         if (slot == 3)
             SaveFirst(@"saved", item);
@@ -1163,7 +1179,7 @@ typedef enum { Browse, Find, Detail, Guide } Page;
     _page = _trip.active ? Guide : Detail;
     [self ytRender];
     double height = _trip.active                   ? 158
-                    : _trip.mode == YTElectricMode ? 365
+                    : _trip.mode == YTElectricMode ? 446
                     : _trip.waiting                ? 288
                     : _trip.pending                ? 339
                     : _trip.routes.count > 1       ? 409

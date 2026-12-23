@@ -94,7 +94,7 @@ static NSMutableURLRequest *YTRequest(NSURL *url) {
         [NSURLQueryItem queryItemWithName:@"limit" value:@"12"],
         [NSURLQueryItem queryItemWithName:@"accept-language" value:@"zh-CN,zh,en"]
     ] mutableCopy];
-    if (local) {
+    if (local && map) {
         MLNCoordinateBounds box = map.visibleCoordinateBounds;
         NSString *bounds = [NSString stringWithFormat:@"%.5f,%.5f,%.5f,%.5f", box.sw.longitude,
                                                       box.ne.latitude, box.ne.longitude, box.sw.latitude];

@@ -396,13 +396,13 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
             boolean ride=mode==Mode.EBIKE && custom==null;
             String action=ride?"电瓶车出发 · 高德地图":local?"在高德地图规划"+mode.label+"路线":"在 Google 地图查看路线";
             body.addView(ui.button(action,true,()->{
-                if(ride) {
-                    if(!open(external(region,null,end,mode,true),true)) open(url,false);
-                } else open(url,false);
+                if(ride) openAmapRoute(external(region,null,end,mode,true),url,true);
+                else if(local) openAmapRoute(null,url,false);
+                else open(url,false);
             }));
             if(ride) {
                 body.addView(ui.space(7));
-                body.addView(ui.button("先在高德查看电瓶车路线",false,()->open(url,false)));
+                body.addView(ui.button("先在高德查看电瓶车路线",false,()->openAmapRoute(null,url,false)));
             }
         }
         if(mode.costing!=null) {
@@ -496,7 +496,34 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
             return false;
         }
     }
+    private void openAmapRoute(String primary, String planUrl, boolean ride) {
+        if(ride && open(primary,true)) return;
+        if(open(planUrl,true)) return;
+        if(end==null) return;
+        boolean ebike=ride || mode==Mode.EBIKE;
+        AlertDialog.Builder b=new AlertDialog.Builder(this)
+            .setTitle("未能打开高德地图")
+            .setMessage("本机未安装高德地图，或当前版本不支持直接打开。你可以改用以下方式：")
+            .setPositiveButton("高德网页版",(d,i)->open(amapWeb(custom,end,mode),false))
+            .setNegativeButton("取消",null);
+        if(ebike) b.setNeutralButton("改用骑行预览",(d,i)->{
+            mode=Mode.BIKE;
+            route();
+            toast("已切换为沿途骑行模式，请留意电动车限行路段");
+        });
+        b.show();
+    }
     private void confirmStreet(Place p) {
+        if(region.local(p)) {
+            String[] items={"百度地图 · 全景与位置","高德地图 · 查看位置","Google 地图 · 街景"};
+            new AlertDialog.Builder(this).setTitle("查看街景")
+                .setItems(items,(d,i)->{
+                    if(i==0) open(chinaStreet(p,true),false);
+                    else if(i==1) open(chinaStreet(p,false),false);
+                    else open(street(p),false);
+                }).setNegativeButton("取消",null).show();
+            return;
+        }
         new AlertDialog.Builder(this).setTitle("街景").setMessage("将在 Google 地图打开此处坐标。部分道路没有街景影像。")
             .setPositiveButton("继续",(d,i)->open(street(p),false)).setNegativeButton("取消",null).show();
     }

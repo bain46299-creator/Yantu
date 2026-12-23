@@ -112,21 +112,22 @@ jobs:
           cp dist/ios/native/Yantu-2.5-unsigned.ipa dist/Yantu-2.5-unsigned.ipa
           cp dist/ios/basic/YantuBasic-2.5-unsigned.ipa dist/YantuBasic-2.5-unsigned.ipa
           cp dist/android/app-debug.apk dist/Yantu-Android-2.5-debug.apk
-          TAG="v2.5.1"
-          TITLE="沿途地图 2.5.1（iOS + Android 优化修复版）"
+          TAG="v2.5.2"
+          TITLE="沿途地图 2.5.2（电瓶车与街景修复版）"
           cat > dist/notes.md <<'EOF'
           ## 更新内容
 
           ### iOS（Xcode 26 编译 + ARM64 自动化验证）
-          - 启用后台音频模式（`audio`）与播放会话配置，修复锁屏状态下导航语音播报被静音的问题
-          - 导航期间保持屏幕常亮（`idleTimerDisabled`），结束或到达目的地后自动恢复
-          - 修复临时精确定位回调在后台线程操作 UIKit、分享空链接崩溃、非 HTTP 响应强转 `statusCode` 等问题
-          - 修复瞬时 `kCLErrorLocationUnknown` 误清空定位、跨日界线长按落点失效、语音输入重复回调、账号页定时器泄漏、CarPlay 估算边界与海外 POI 名称回退等问题
+          - 在 `Info.plist` 中声明 `LSApplicationQueriesSchemes`（`iosamap` / `amapuri` / `baidumap`），修复电瓶车模式唤起高德地图及检测第三方地图的白名单缺失问题
+          - 修复电瓶车模式无法打开高德地图时直接报错卡死的问题：新增高德网页版（支持 Universal Link 自动唤起）、百度地图骑行（若已安装）以及一键切换沿途内置骑行路线与语音导航，并在电瓶车卡片上提供直接预览入口
+          - 修复电瓶车路线卡片高度不足导致底部地址文字被截断的问题，以及 GPS 状态变化时电瓶车区域状态不同步的问题
+          - 修复中国大陆点击街景按钮白等 Apple 环视超时且只提供 Google 街景的问题：中国大陆直接提供百度地图全景/位置、高德地图位置等可用选项
+          - 修复导航语音播报结束或取消后未释放音频会话导致背景音乐持续压低、同时间戳高精度定位被丢弃、切换起终点面板闪烁、地图异步回调主线程安全以及切引擎航向角未校验等问题
 
-          ### Android（SDK 35 构建 + 19 项单元测试与 Lint 通过）
-          - 修复跨日界线长按崩溃、POI 属性类型异常、小窗/分屏 `fit()` 越界、URL 坐标科学计数法与 Polyline6 大增量解码问题
-          - 优化搜索并发锁与 LRU 缓存，取消排队搜索时回滚限频槽，支持全角空格坐标输入
-          - 接入 Android 12+ `FUSED_PROVIDER`、定位开关关闭即时提示、横屏异形屏安全区适配、2D/3D 手势状态同步、平滑面板拖拽以及自定义起终点一键交换功能
+          ### Android（SDK 35 构建 + 单元测试与 Lint 通过）
+          - 在 `AndroidManifest.xml` 中补充高德与百度地图 `<queries>` 包可见性声明
+          - 修复未安装或无法唤起高德地图时电瓶车与路线规划仅弹出 Toast 无后续操作的问题，新增高德网页版及一键切换沿途骑行预览弹窗
+          - 修复中国大陆街景仅跳转 Google 地图的问题，新增百度地图与高德地图入口
 
           ### 下载说明
           - `Yantu-2.5-unsigned.ipa`：iPhone 完整版未签名包（iOS 26+，需自签安装）

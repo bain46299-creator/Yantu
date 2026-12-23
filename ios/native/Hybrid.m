@@ -203,6 +203,8 @@
     distance = YClamp(distance, 45, 25000000);
     double pitch = YClamp(_china ? _china.camera.pitch : _map.camera.pitch, 0, 55);
     double heading = _china ? _china.camera.heading : _map.direction;
+    if (!isfinite(heading))
+        heading = 0;
     BOOL tracking = _china ? _china.userTrackingMode != MKUserTrackingModeNone
                            : _map.userTrackingMode != MLNUserTrackingModeNone;
     BOOL orient = _china ? _china.userTrackingMode == MKUserTrackingModeFollowWithHeading
@@ -339,13 +341,15 @@
     __weak MKMapItemRequest *request = _feature;
     __weak YTMapViewController *owner = self;
     [_feature getMapItemWithCompletionHandler:^(MKMapItem *place, NSError *error) {
-        YTMapViewController *vc = owner;
-        if (!vc || !request || request != vc->_feature || vc->_detached)
-            return;
-        vc->_feature = nil;
-        if (YTValidPlace(place))
-            [vc ytChoose:place];
-        else
-            [vc alert:@"未获取到地点信息，可以长按地图标记位置。"];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTMapViewController *vc = owner;
+            if (!vc || !request || request != vc->_feature || vc->_detached)
+                return;
+            vc->_feature = nil;
+            if (YTValidPlace(place))
+                [vc ytChoose:place];
+            else
+                [vc alert:@"未获取到地点信息，可以长按地图标记位置。"];
+        });
     }];
 }

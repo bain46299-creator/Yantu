@@ -67,7 +67,7 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
 - (void)positionChanged;
 @end
 
-@interface YTRouteSession : NSObject <CLLocationManagerDelegate>
+@interface YTRouteSession : NSObject <CLLocationManagerDelegate, AVSpeechSynthesizerDelegate>
 @property(nonatomic, weak) id<YTRouteDisplay> phone, car;
 @property(nonatomic, strong) CLLocationManager *gps;
 @property(nonatomic, strong) CLLocation *fix;
@@ -169,7 +169,8 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
     if (!self.authorized || !next || !CLLocationCoordinate2DIsValid(next.coordinate) ||
         !YFresh(next.horizontalAccuracy, -next.timestamp.timeIntervalSinceNow))
         return;
-    if (_fix && [next.timestamp timeIntervalSinceDate:_fix.timestamp] <= 0)
+    NSTimeInterval dt = _fix ? [next.timestamp timeIntervalSinceDate:_fix.timestamp] : 1;
+    if (_fix && (dt < 0 || (dt == 0 && next.horizontalAccuracy >= _fix.horizontalAccuracy)))
         return;
     _fix = next;
     _gps.distanceFilter = self.usable ? (_active ? 1 : 3) : -1;
@@ -234,6 +235,7 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
     _progress = 0;
     _misses = 0;
     [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    [self releaseAudio];
     _gps.distanceFilter = 3;
     _gps.desiredAccuracy = kCLLocationAccuracyBest;
     _gps.allowsBackgroundLocationUpdates = NO;
@@ -429,6 +431,21 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
                                      : text];
     }
 }
+- (void)releaseAudio {
+    if (_speech && !_speech.speaking)
+        [[AVAudioSession sharedInstance]
+              setActive:NO
+            withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+                  error:NULL];
+}
+- (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer
+    didFinishSpeechUtterance:(AVSpeechUtterance *)utterance {
+    [self releaseAudio];
+}
+- (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer
+    didCancelSpeechUtterance:(AVSpeechUtterance *)utterance {
+    [self releaseAudio];
+}
 - (void)speak:(NSString *)text {
     if (_muted || !text.length)
         return;
@@ -437,8 +454,10 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
            withOptions:AVAudioSessionCategoryOptionMixWithOthers | AVAudioSessionCategoryOptionDuckOthers
                  error:NULL];
     [audio setActive:YES error:NULL];
-    if (!_speech)
+    if (!_speech) {
         _speech = [[AVSpeechSynthesizer alloc] init];
+        _speech.delegate = self;
+    }
     [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:text];
     u.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"zh-CN"];

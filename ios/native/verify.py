@@ -29,6 +29,8 @@ def check(target):
                     'NSMicrophoneUsageDescription','NSLocationTemporaryUsageDescriptionDictionary'):
             assert bool(info.get(key)) == (not basic)
         assert ('location' in info.get('UIBackgroundModes',[])) == (not basic)
+        if not basic:
+            assert {'iosamap', 'amapuri', 'baidumap'} <= set(info.get('LSApplicationQueriesSchemes', []))
         manifest = info['UIApplicationSceneManifest']
         assert manifest['UIApplicationSupportsMultipleScenes'] == car
         scenes = manifest['UISceneConfigurations']
@@ -76,7 +78,8 @@ def check(target):
     for marker in ('AMapFoundationKit',):
         assert ('_OBJC_CLASS_$_'+marker).encode() not in code,marker
     for marker in ('_OBJC_CLASS_$_MKMapView','_OBJC_CLASS_$_MKLocalSearch','_OBJC_CLASS_$_MKDirections',
-                   'ytBikePlan','ytBikeNavigate','rideType=elebike','amapuri://openFeature','iosamap://path',
+                   'ytBikePlan','ytBikeNavigate','ytBikeWeb','ytBikeFallbackCycling','rideType=elebike',
+                   'amapuri://openFeature','iosamap://path','uri.amap.com/navigation',
                    'ytProbeStreet','ytImageryTimeout:','ytRestoreBase','ytAmapSearch','uri.amap.com/search','ytEvaluateArea','ytStreetOptions:message:','map.kakao.com/link/roadview','map_action=pano',
                    'YTDirections','YTMapViewController','MKLookAroundSceneRequest','MKLookAroundViewController',
                    'valhalla1.openstreetmap.de','api.tomtom.com','YTAccountSheet','ASAuthorizationAppleIDButton',

@@ -149,4 +149,33 @@ public class ActivityTest {
         assertNotNull(restored.get());
         restored.pause().stop().destroy();
     }
+    public static class NoAmapActivity extends TestActivity {
+        @Override public void startActivity(Intent intent) {
+            if("com.autonavi.minimap".equals(intent.getPackage()))
+                throw new ActivityNotFoundException("Amap not installed");
+            super.startActivity(intent);
+        }
+    }
+    @Test public void missingAmapShowsEbikeFallbackDialog() {
+        ActivityController<NoAmapActivity> c=Robolectric.buildActivity(NoAmapActivity.class).setup();
+        NoAmapActivity act=c.get();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        act.choose(SH);
+        View tab=find(act.getWindow().getDecorView(),"电瓶车");
+        assertNotNull(tab);
+        while(!tab.isClickable()) tab=(View)tab.getParent();
+        assertTrue(tab.performClick());
+        View btn=find(act.getWindow().getDecorView(),"电瓶车出发 · 高德地图");
+        assertNotNull(btn);
+        while(!btn.isClickable()) btn=(View)btn.getParent();
+        assertTrue(btn.performClick());
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        Intent web=shadowOf(act).getNextStartedActivity();
+        assertNotNull(web);
+        assertTrue(String.valueOf(web.getData()).startsWith("https://uri.amap.com/navigation?"));
+        c.pause().stop().destroy();
+    }
 }

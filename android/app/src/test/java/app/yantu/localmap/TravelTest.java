@@ -42,6 +42,11 @@ public class TravelTest {
         assertTrue(external(region,null,a,Mode.WALK,false).contains("t=2&"));
         assertTrue(external(region,null,ny,Mode.WALK,false).contains("travelmode=walking"));
         assertTrue(street(ny).contains("viewpoint=40.710000,-74.000000"));
+        assertEquals("https://uri.amap.com/navigation?to=121.4737,31.2317&mode=ride&coordinate=wgs84&src=Yantu&callnative=1",
+                amapWeb(null,b,Mode.EBIKE));
+        assertTrue(amapWeb(a,b,Mode.EBIKE).contains("from=120.16,30.25&to=121.4737,31.2317&mode=ride"));
+        assertTrue(chinaStreet(a,true).startsWith("https://api.map.baidu.com/marker?location=30.25,120.16"));
+        assertTrue(chinaStreet(a,false).startsWith("https://uri.amap.com/marker?position=120.16,30.25"));
     }
     @Test public void noMisleadingPreview() throws Exception {
         for (Mode mode:Arrays.asList(Mode.EBIKE,Mode.BUS))
