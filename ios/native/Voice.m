@@ -41,6 +41,7 @@ typedef void (^VoiceResult)(NSString *text, NSString *error);
 }
 - (void)fail {
     VoiceResult done = _reply;
+    _reply = nil;
     [self stop];
     if (done)
         done(nil, @"本机语音输入不可用。请检查麦克风、语音识别权限与中文离线语音支持，或使用键盘输入。");
@@ -123,7 +124,7 @@ typedef void (^VoiceResult)(NSString *text, NSString *error);
                                                   v.reply(r.bestTranscription.formattedString, nil);
                                               if (error && !r)
                                                   [v fail];
-                                              else if (r.isFinal)
+                                              else if (r.isFinal || error)
                                                   [v stop];
                                           }];
                                       }];

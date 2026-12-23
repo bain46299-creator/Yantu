@@ -43,25 +43,33 @@ static YTPath *YTParsePath(id root) {
         [coords appendBytes:&c length:sizeof(c)];
     }
     NSUInteger count = coords.length / sizeof(CLLocationCoordinate2D);
-    if (count < 2)
+    if (count < 2 || count > 100000)
+        return nil;
+    double distance = [sum[@"length"] doubleValue] * 1000;
+    double duration = [sum[@"time"] doubleValue];
+    if (!isfinite(distance) || distance <= 0 || distance >= 50000000 || !isfinite(duration) ||
+        duration < 0 || duration >= 1e8)
         return nil;
     YTPath *route = [[YTPath alloc] init];
     route.polyline = [MKPolyline polylineWithCoordinates:coords.bytes count:count];
     route.line = [MLNPolyline polylineWithCoordinates:coords.bytes count:count];
-    route.distance = [sum[@"length"] doubleValue] * 1000;
-    route.expectedTravelTime = [sum[@"time"] doubleValue];
+    route.distance = distance;
+    route.expectedTravelTime = duration;
     route.name = @"OpenStreetMap · Valhalla";
     NSMutableArray *steps = [NSMutableArray array];
     for (id row in leg[@"maneuvers"]) {
         if (![row isKindOfClass:NSDictionary.class] || ![row[@"length"] isKindOfClass:NSNumber.class])
             return nil;
+        double stepLength = [row[@"length"] doubleValue] * 1000;
+        if (!isfinite(stepLength) || stepLength < 0)
+            return nil;
         YTStep *step = [[YTStep alloc] init];
-        step.distance = [row[@"length"] doubleValue] * 1000;
+        step.distance = stepLength;
         step.instructions = YTText(row[@"instruction"]) ?: @"";
         [steps addObject:step];
     }
     route.steps = steps;
-    return steps.count && route.distance > 0 ? route : nil;
+    return steps.count ? route : nil;
 }
 
 static YTPath *YTSystemPath(MKRoute *native) {
@@ -157,14 +165,21 @@ static YTPath *YTSystemPath(MKRoute *native) {
     request.HTTPMethod = @"POST";
     request.HTTPBody = [NSJSONSerialization dataWithJSONObject:params options:0 error:NULL];
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    __weak YTDirections *owner = self;
     _task = [NSURLSession.sharedSession
         dataTaskWithRequest:request
           completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
-              id json = (!err && data.length && data.length < 12000000 &&
-                         [(NSHTTPURLResponse *)resp statusCode] == 200)
+              NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class]
+                                   ? [(NSHTTPURLResponse *)resp statusCode]
+                                   : 0;
+              id json = (!err && data.length && data.length < 12000000 && code == 200)
                             ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]
                             : nil;
               dispatch_async(dispatch_get_main_queue(), ^{
+                  YTDirections *operation = owner;
+                  if (!operation || !operation.task)
+                      return;
+                  operation.task = nil;
                   done(YTParsePath(json));
               });
           }];

@@ -114,16 +114,22 @@ static NSMutableURLRequest *YTRequest(NSURL *url) {
         return;
     }
     last = now;
+    __weak YTSearch *owner = self;
     self.task = [NSURLSession.sharedSession
         dataTaskWithRequest:YTRequest(parts.URL)
           completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
-              id json = (!error && data.length && data.length < 1500000 &&
-                         [(NSHTTPURLResponse *)resp statusCode] == 200)
+              NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class]
+                                   ? [(NSHTTPURLResponse *)resp statusCode]
+                                   : 0;
+              id json = (!error && data.length && data.length < 1500000 && code == 200)
                             ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]
                             : nil;
               dispatch_async(dispatch_get_main_queue(), ^{
-                  self.task = nil;
-                  if (self.cancelled)
+                  YTSearch *search = owner;
+                  if (!search)
+                      return;
+                  search.task = nil;
+                  if (search.cancelled)
                       return;
                   if (![json isKindOfClass:NSArray.class]) {
                       done(@[], @"搜索服务暂不可用，请稍后重试");

@@ -243,12 +243,24 @@ static NSString *YTProfileDiagnostic(void) {
     else
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"yt.apple.lastResult"];
 }
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    if (self.isBeingDismissed || self.navigationController.isBeingDismissed) {
+        ++_revision;
+        [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    }
+}
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+}
 - (void)ytDone {
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 - (void)ytRevoked:(NSNotification *)notification {
+    __weak YTAccountSheet *owner = self;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self ytSignOut];
+        [owner ytSignOut];
     });
 }
 - (void)ytSignOut {
@@ -343,6 +355,8 @@ static NSString *YTProfileDiagnostic(void) {
     [self ytUpdate:@"授权超时，可重新登录或查看登录诊断。"];
 }
 - (void)ytDiagnosis {
+    if (self.presentedViewController)
+        return;
     NSString *message =
         [NSString stringWithFormat:@"%@\n%@\n\n%@\n\n%@", NSBundle.mainBundle.bundleIdentifier,
                                    _lastError ?: @"尚未收到系统错误码", YTProfileDiagnostic(),
@@ -378,6 +392,8 @@ static NSString *YTProfileDiagnostic(void) {
     [table deselectRowAtIndexPath:path animated:YES];
     NSInteger index = path.section * 2 + path.row;
     if (index == 3) {
+        if (self.presentedViewController)
+            return;
         UIAlertController *confirm =
             [UIAlertController alertControllerWithTitle:@"清除本机搜索记录？"
                                                 message:@"家、公司和收藏将保留。"
@@ -385,11 +401,13 @@ static NSString *YTProfileDiagnostic(void) {
         [confirm addAction:[UIAlertAction actionWithTitle:@"取消"
                                                     style:UIAlertActionStyleCancel
                                                   handler:nil]];
+        __weak YTAccountSheet *owner = self;
         [confirm addAction:[UIAlertAction actionWithTitle:@"清除"
                                                     style:UIAlertActionStyleDestructive
                                                   handler:^(UIAlertAction *a) {
-                                                      if (self.action)
-                                                          self.action(3);
+                                                      YTAccountSheet *vc = owner;
+                                                      if (vc && vc.action)
+                                                          vc.action(3);
                                                   }]];
         [self presentViewController:confirm animated:YES completion:nil];
         return;

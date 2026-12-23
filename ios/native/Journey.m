@@ -1,15 +1,23 @@
 // Navigation state is shared across the handset and a separately connected CarPlay scene.
 // CLLocation and MKMapItem stay in the system coordinate space throughout.
 static NSString *Distance(double meters) {
-    return meters < 1000 ? [NSString stringWithFormat:@"%.0f 米", meters]
-                         : [NSString stringWithFormat:@"%.1f 公里", meters / 1000];
+    if (!isfinite(meters) || meters < 0)
+        meters = 0;
+    return meters < 999.5 ? [NSString stringWithFormat:@"%.0f 米", meters]
+                          : [NSString stringWithFormat:@"%.1f 公里", meters / 1000];
 }
 static NSString *YTTravelTime(double seconds) {
+    if (!isfinite(seconds) || seconds < 0)
+        seconds = 0;
+    else if (seconds > 86400.0 * 30)
+        seconds = 86400.0 * 30;
     long m = (long)((seconds + 59) / 60);
     if (m < 1)
         m = 1;
-    return m >= 60 ? [NSString stringWithFormat:@"%ld 小时 %ld 分钟", m / 60, m % 60]
-                   : [NSString stringWithFormat:@"%ld 分钟", m];
+    if (m >= 60)
+        return m % 60 ? [NSString stringWithFormat:@"%ld 小时 %ld 分钟", m / 60, m % 60]
+                      : [NSString stringWithFormat:@"%ld 小时", m / 60];
+    return [NSString stringWithFormat:@"%ld 分钟", m];
 }
 static NSString *Address(MKMapItem *item) {
     return item.address.shortAddress ?: item.address.fullAddress ?: @"地图标记";

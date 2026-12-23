@@ -53,9 +53,9 @@ final class Sheet extends LinearLayout {
         place(target=at(level));
     }
     void open(int index) {
-        level=index;
-        target=at(index);
-        if (content!=null && index==0) content.scrollTo(0,0);
+        level=Math.max(0,Math.min(2,index));
+        target=at(level);
+        if (content!=null && level==0) content.scrollTo(0,0);
         if (getHeight()==0 || !ValueAnimator.areAnimatorsEnabled()) {
             stop(); v=0; place(target);
         } else if (!running) {
@@ -86,6 +86,13 @@ final class Sheet extends LinearLayout {
         stop(); recycle(); super.onDetachedFromWindow();
     }
     private void recycle() { if(history!=null) history.recycle(); history=null; }
+    private void track(MotionEvent e) {
+        if(history==null) return;
+        MotionEvent raw=MotionEvent.obtain(e);
+        raw.offsetLocation(0,e.getRawY()-e.getY());
+        history.addMovement(raw);
+        raw.recycle();
+    }
     @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN) {
             down=e.getRawY(); from=getTranslationY(); dragging=false;
@@ -93,23 +100,26 @@ final class Sheet extends LinearLayout {
             recycle();
             if (eligible) {
                 history=VelocityTracker.obtain();
+                track(e);
                 if (running && e.getY()<48*density) { stop(); dragging=true; }
             }
-        }
-        if (eligible && e.getActionMasked()==MotionEvent.ACTION_MOVE && Math.abs(e.getRawY()-down)>slop &&
-              (e.getY()<48*density || e.getRawY()>down || from>1)) {
-            if (!dragging) { stop(); dragging=true; }
+        } else if (eligible && e.getActionMasked()==MotionEvent.ACTION_MOVE) {
+            track(e);
+            if (Math.abs(e.getRawY()-down)>slop &&
+                  (e.getY()<48*density || e.getRawY()>down || from>1)) {
+                if (!dragging) { stop(); dragging=true; down=e.getRawY(); from=getTranslationY(); }
+            }
+        } else if (e.getActionMasked()==MotionEvent.ACTION_UP || e.getActionMasked()==MotionEvent.ACTION_CANCEL) {
+            recycle(); eligible=false;
         }
         return dragging;
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if(history==null) return true;
-        MotionEvent raw=MotionEvent.obtain(e);
-        raw.offsetLocation(0,e.getRawY()-e.getY());
-        history.addMovement(raw); raw.recycle();
+        track(e);
         float dy=e.getRawY()-down;
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE && (dragging||Math.abs(dy)>slop)) {
-            if(!dragging) { stop(); dragging=true; }
+            if(!dragging) { stop(); dragging=true; down=e.getRawY(); from=getTranslationY(); dy=0; }
             float y=from+dy;
             if(y<0) y=-Math.min(24*density,-y*.22f);
             if(y>at(0)) y=at(0)+Math.min(18*density,(y-at(0))*.22f);
@@ -123,8 +133,8 @@ final class Sheet extends LinearLayout {
                 for(int i=1;i<3;i++) if(Math.abs(at(i)-projected)<Math.abs(at(best)-projected)) best=i;
                 open(best);
             }
-            if (!dragging && e.getActionMasked()==MotionEvent.ACTION_UP) performClick();
-            recycle(); dragging=false;
+            if (!dragging && e.getActionMasked()==MotionEvent.ACTION_UP && e.getY()<48*density) performClick();
+            recycle(); dragging=false; eligible=false;
         }
         return true;
     }

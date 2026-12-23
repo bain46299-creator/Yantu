@@ -16,6 +16,8 @@ final class Guidance {
     private int cursor;
 
     Guidance(Services.Trip t) {
+        if(t==null || !t.canGuide || t.turns.size()!=t.steps.size())
+            throw new IllegalArgumentException("Route cannot be guided");
         route=t;
         meters=new double[t.path.size()];
         for(int i=1;i<meters.length;i++)
@@ -24,9 +26,10 @@ final class Guidance {
     private static double dx(double lon,double origin) {
         return Math.IEEEremainder(lon-origin,360);
     }
-    private static String distance(double m) {
-        if(m>=1000) return String.format(Locale.CHINA,"%.1f 公里",m/1000);
-        return Math.max(0,Math.round(m))+" 米";
+    static String distance(double m) {
+        if(!Double.isFinite(m) || m<0) m=0;
+        if(m>=999.5) return String.format(Locale.CHINA,"%.1f 公里",m/1000);
+        return Math.round(m)+" 米";
     }
     Cue update(Place here,double accuracy,long ageMs) {
         if(here==null || !(accuracy>0 && accuracy<=40) || ageMs>12000 || ageMs< -5000)
@@ -34,8 +37,10 @@ final class Guidance {
         double xscale=111320*Math.cos(Math.toRadians(here.lat)), closest=Double.MAX_VALUE;
         double along=0;
         int index=cursor;
+        int start=Math.max(0,cursor-10);
+        while(start>0 && meters[start]>previous-40) start--;
         // Limit the search at intersections. Do not jump to a distant leg of a loop.
-        for(int i=Math.max(0,cursor-10);i<meters.length-1 && meters[i]<=previous+600;i++) {
+        for(int i=start;i<meters.length-1 && meters[i]<=previous+600;i++) {
             Place a=route.path.get(i), b=route.path.get(i+1);
             double ax=dx(a.lon,here.lon)*xscale, ay=(a.lat-here.lat)*111320;
             double bx=dx(b.lon,a.lon)*xscale, by=(b.lat-a.lat)*111320;

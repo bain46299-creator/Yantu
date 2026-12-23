@@ -28,6 +28,7 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService executor=Executors.newFixedThreadPool(2);
     private Future<?> pending;
+    private Runnable pendingTimeout;
     private int revision;
     private Glass ui;
     private Sheet sheet;
@@ -69,7 +70,8 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         catch(IOException e) { throw new IllegalStateException("Missing bundled region file",e); }
         if(state!=null) {
             custom=restore(state,"start"); end=restore(state,"end");
-            mode=Mode.valueOf(state.getString("mode","CAR"));
+            try { mode=Mode.valueOf(state.getString("mode","CAR")); }
+            catch(IllegalArgumentException ignored) { mode=Mode.CAR; }
             watch=state.getBoolean("watch");
         }
         FrameLayout root=new FrameLayout(this);
@@ -81,10 +83,15 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         root.addView(atlas.create(this,state,this),FULL,FULL);
         root.addView(overlay,FULL,FULL);
         overlay.setOnApplyWindowInsetsListener((v,insets)->{
-            int bottom=insets.getSystemWindowInsetBottom();
-            if(Build.VERSION.SDK_INT>=30) bottom=Math.max(bottom,insets.getInsets(WindowInsets.Type.ime()).bottom);
-            overlay.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(),bottom);
+            if(Build.VERSION.SDK_INT>=30) {
+                android.graphics.Insets bars=insets.getInsets(
+                        WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                int bottom=Math.max(bars.bottom,insets.getInsets(WindowInsets.Type.ime()).bottom);
+                overlay.setPadding(bars.left,bars.top,bars.right,bottom);
+            } else {
+                overlay.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            }
             return insets;
         });
         buildChrome();
@@ -157,6 +164,9 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
     @Override public void loaded(boolean ok) {
         if(status!=null) status.setVisibility(ok?View.GONE:View.VISIBLE);
     }
+    @Override public void tilted(boolean is3d) {
+        if(tilt!=null) tilt.setText(is3d?"2D":"3D");
+    }
     @Override public void mapPressed() {
         if(editing) { hideKeyboard(); sheet.open(0); }
         else sheet.open(sheet.level()==0?1:0);
@@ -170,7 +180,7 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
     }
     private void panel(View header,int height,int level) {
         stopGuidance();
-        cancelRequest(); hideKeyboard();
+        cancelRequest(); hideKeyboard(); input=null;
         sheet.removeAllViews();
         sheet.setPadding(dp(13),0,dp(13),dp(10));
         FrameLayout drag=new FrameLayout(this);
@@ -238,8 +248,12 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         field.setInputType(InputType.TYPE_CLASS_TEXT);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         field.setOnEditorActionListener((v,action,event)->{
-            if(action==EditorInfo.IME_ACTION_SEARCH || (event!=null && event.getKeyCode()==KeyEvent.KEYCODE_ENTER
-                    && event.getAction()==KeyEvent.ACTION_UP)) { submit(); return true; }
+            if(event!=null) {
+                if(event.getKeyCode()!=KeyEvent.KEYCODE_ENTER) return false;
+                if(event.getAction()!=KeyEvent.ACTION_UP) return true;
+                submit(); return true;
+            }
+            if(action==EditorInfo.IME_ACTION_SEARCH) { submit(); return true; }
             return false;
         });
         box.addView(field,ui.weight());
@@ -260,7 +274,7 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
     }
     List<Place> lookup(String q) throws Exception { return Services.search(q); }
     void submit() {
-        if(input==null) return;
+        if(!editing || input==null) return;
         String query=input.getText().toString().trim();
         if(query.isEmpty()){ toast("请输入地点或地址"); return; }
         hideKeyboard(); sheet.open(1); body.removeAllViews();
@@ -297,26 +311,36 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if(request==7 && result==RESULT_OK && data!=null && editing) {
+        if(request==7 && result==RESULT_OK && data!=null && editing && input!=null) {
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if(words!=null && !words.isEmpty()) { input.setText(words.get(0)); submit(); }
         }
     }
     private void cancelRequest() {
         revision++;
-        if(pending!=null) {pending.cancel(true); pending=null;}
+        if(pendingTimeout!=null) { main.removeCallbacks(pendingTimeout); pendingTimeout=null; }
+        if(pending!=null) { pending.cancel(true); pending=null; }
     }
     private <T> void perform(Callable<T> work,Consumer<T> success,Runnable failure) {
         cancelRequest();
         int current=revision;
-        Runnable timeout=()->{if(revision==current){ cancelRequest(); failure.run(); }};
+        Runnable timeout=()->{if(revision==current && !isFinishing() && !isDestroyed()){ cancelRequest(); failure.run(); }};
+        pendingTimeout=timeout;
         main.postDelayed(timeout,18000);
         pending=executor.submit(()->{
             try {
                 T result=work.call();
-                main.post(()->{ if(revision==current){ main.removeCallbacks(timeout); success.accept(result); } });
+                main.post(()->{
+                    if(revision==current && !isFinishing() && !isDestroyed()) {
+                        main.removeCallbacks(timeout); pendingTimeout=null; success.accept(result);
+                    }
+                });
             } catch(Exception e) {
-                main.post(()->{ if(revision==current){ main.removeCallbacks(timeout); failure.run(); } });
+                main.post(()->{
+                    if(revision==current && !isFinishing() && !isDestroyed()) {
+                        main.removeCallbacks(timeout); pendingTimeout=null; failure.run();
+                    }
+                });
             }
         });
     }
@@ -328,7 +352,8 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         row.addView(ui.tool(ic_share,"分享目的地",BLUE,()->{
             Intent intent=new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT,end.name+"\n"+share(end));
-            startActivity(Intent.createChooser(intent,"分享地点"));
+            try { startActivity(Intent.createChooser(intent,"分享地点")); }
+            catch(ActivityNotFoundException | SecurityException e) { toast("没有可用的分享应用"); }
         }));
         TextView label=ui.text("路线",19,INK,true); label.setGravity(Gravity.CENTER);
         row.addView(label,ui.weight());
@@ -355,6 +380,12 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         pins.addView(ui.item(ic_locate,custom==null?"我的位置":custom.name,null,()->search(true)));
         pins.addView(ui.item(ic_pin,end.name,null,()->search(false)));
         body.addView(pins);
+        if(custom!=null) {
+            body.addView(ui.space(7));
+            body.addView(ui.button("交换起点和终点",false,()->{
+                Place swapped=custom; custom=end; end=swapped; atlas.focus(end); route();
+            }));
+        }
         body.addView(ui.space(10));
         boolean local=region.domestic(custom,end);
         String url=external(region,custom,end,mode,false);
@@ -386,6 +417,11 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         body.addView(actions);
         if(mode.costing!=null) body.addView(ui.hint("预览会将起终点发送至 Valhalla。数据来自 OpenStreetMap，请以实际交通标志为准。"));
     }
+    static String formatDuration(int minutes) {
+        int m=Math.max(1,minutes);
+        if(m>=60) return m%60==0 ? (m/60)+" 小时" : (m/60)+" 小时 "+(m%60)+" 分钟";
+        return m+" 分钟";
+    }
     private void preview() {
         Place from=custom!=null?custom:current();
         if(from==null) {
@@ -406,9 +442,9 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         perform(()->Services.preview(from,target,kind),trip->{
             shown=trip; atlas.draw(from,target,trip);
             body.removeAllViews();
-            body.addView(ui.text(String.format(Locale.CHINA,"%d 分钟  ·  %.1f 公里",trip.minutes,trip.km),22,INK,true));
+            body.addView(ui.text(formatDuration(trip.minutes)+"  ·  "+Guidance.distance(trip.km*1000),22,INK,true));
             body.addView(ui.hint(kind.label+"预览 · OpenStreetMap / Valhalla"));
-            boolean guide=custom==null && (mode==Mode.WALK || mode==Mode.BIKE) && trip.canGuide;
+            boolean guide=custom==null && (kind==Mode.WALK || kind==Mode.BIKE) && trip.canGuide;
             if(guide) {
                 body.addView(ui.button("开始前台引导",true,this::guide));
                 body.addView(ui.space(8));
@@ -439,7 +475,7 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         Place here=current();
         Guidance.Cue next=guidance.update(here,fix==null?0:fix.getAccuracy(),fix==null?0:age(fix));
         cue.setText(next.title); remaining.setText(next.detail);
-        if(here!=null && next.instruction>=0) atlas.focus(here);
+        if(here!=null && next.instruction>=0) atlas.follow(here);
         if(here!=null && age(fix)<=12000) main.postDelayed(refreshFix,Math.max(100,12050-age(fix)));
     }
     private void stopGuidance(){
@@ -489,7 +525,8 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
     }
     private void license(){
         try (Scanner in=new Scanner(getAssets().open("MapLibre-LICENSE.txt"),"UTF-8")) {
-            new AlertDialog.Builder(this).setTitle("MapLibre Native").setMessage(in.useDelimiter("\\A").next())
+            in.useDelimiter("\\A");
+            new AlertDialog.Builder(this).setTitle("MapLibre Native").setMessage(in.hasNext()?in.next():"")
                 .setPositiveButton("关闭",null).show();
         } catch(IOException e){ toast("无法载入许可"); }
     }
@@ -503,7 +540,11 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
                 case 1: new AlertDialog.Builder(this).setTitle("清除最近查看？").setMessage("收藏将会保留。")
                         .setPositiveButton("清除",(a,b)->{prefs.edit().remove("history").apply(); home(false);})
                         .setNegativeButton("取消",null).show(); break;
-                case 2: startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))); break;
+                case 2:
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));
+                    } catch(ActivityNotFoundException | SecurityException e) { toast("无法打开系统设置"); }
+                    break;
                 case 3: about(); break;
             }
         }).setNegativeButton("完成",null).show();
@@ -512,8 +553,11 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         List<Place> items=new ArrayList<>();
         try {
             JSONArray a=new JSONArray(prefs.getString(key,"[]"));
-            for(int i=0;i<a.length();i++) items.add(Services.place(a.getJSONObject(i)));
-        } catch(JSONException | IllegalArgumentException ignored) {}
+            for(int i=0;i<a.length();i++) {
+                try { items.add(Services.place(a.getJSONObject(i))); }
+                catch(JSONException | IllegalArgumentException ignored) {}
+            }
+        } catch(JSONException ignored) {}
         return items;
     }
     private boolean contains(Place p) {
@@ -545,9 +589,13 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         watch=true; followOnce=true;
         accuracy.setVisibility(View.VISIBLE); accuracy.setText("定位中…");
         if(sheet.level()==2) sheet.open(0);
-        observe();
+        boolean active=observe();
         main.removeCallbacks(noFix);
-        if(followOnce) main.postDelayed(noFix,14000);
+        if(!active) {
+            followOnce=false;
+            accuracy.setText("重试定位");
+            toast("系统定位开关未开启，请在系统设置中打开定位");
+        } else if(followOnce) main.postDelayed(noFix,14000);
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
@@ -556,25 +604,47 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
             else toast("定位未授权，仍可长按地图选择地点");
         }
     }
+    private static boolean acceptable(Location l) {
+        if(l==null || !l.hasAccuracy() || !(l.getAccuracy()>0 && l.getAccuracy()<3000)) return false;
+        long ms=age(l);
+        return ms<=45000 && ms>=-5000 && valid(l.getLatitude(),l.getLongitude());
+    }
+    private static boolean better(Location a,Location b) {
+        long dt=(a.getElapsedRealtimeNanos()-b.getElapsedRealtimeNanos())/1000000L;
+        if(dt>10000) return true;
+        if(dt<-10000) return false;
+        return a.getAccuracy()<b.getAccuracy();
+    }
     @SuppressWarnings("MissingPermission")
-    private void observe() {
-        if(gps==null || !permitted()) return;
-        for(String provider:new String[]{LocationManager.NETWORK_PROVIDER,LocationManager.GPS_PROVIDER}) {
+    private boolean observe() {
+        if(gps==null || !permitted()) return false;
+        gps.removeUpdates(this);
+        List<String> providers=new ArrayList<>();
+        if(Build.VERSION.SDK_INT>=31) providers.add(LocationManager.FUSED_PROVIDER);
+        providers.add(LocationManager.GPS_PROVIDER);
+        providers.add(LocationManager.NETWORK_PROVIDER);
+        boolean registered=false;
+        Location best=null;
+        for(String provider:providers) {
             try {
                 if(!gps.isProviderEnabled(provider)) continue;
                 gps.requestLocationUpdates(provider,1500,2,this);
+                registered=true;
                 Location last=gps.getLastKnownLocation(provider);
-                if(last!=null) onLocationChanged(last);
+                if(acceptable(last) && (best==null || better(last,best))) best=last;
             } catch(SecurityException | IllegalArgumentException ignored) {}
         }
+        if(best!=null) onLocationChanged(best);
+        return registered;
     }
     private static long age(Location l) { return (SystemClock.elapsedRealtimeNanos()-l.getElapsedRealtimeNanos())/1000000; }
     private Place current(){
-        if(!permitted() || fix==null || age(fix)>90000 || fix.getAccuracy()>200) return null;
+        if(!permitted() || fix==null || age(fix)>90000 || fix.getAccuracy()>200 || !valid(fix.getLatitude(),fix.getLongitude())) return null;
         return new Place("我的位置",fix.getLatitude(),fix.getLongitude());
     }
     @Override public void onLocationChanged(Location l) {
-        if(!l.hasAccuracy() || !(l.getAccuracy()>0 && l.getAccuracy()<3000) || age(l)>45000 || age(l)<-5000) return;
+        if(!acceptable(l)) return;
+        if(fix!=null && l.getElapsedRealtimeNanos()<=fix.getElapsedRealtimeNanos() && l.getAccuracy()>=fix.getAccuracy()) return;
         if(fix!=null && age(fix)<12000 && l.getAccuracy()>fix.getAccuracy()*2 && !followOnce) return;
         fix=l;
         Place p=new Place("我的位置",l.getLatitude(),l.getLongitude());
@@ -597,7 +667,9 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         out.putString(key,p.name); out.putDouble(key+"Lat",p.lat); out.putDouble(key+"Lon",p.lon);
     }
     private Place restore(Bundle in,String key) {
-        return !in.containsKey(key)?null:new Place(in.getString(key),in.getDouble(key+"Lat"),in.getDouble(key+"Lon"));
+        if(!in.containsKey(key)) return null;
+        double lat=in.getDouble(key+"Lat",Double.NaN), lon=in.getDouble(key+"Lon",Double.NaN);
+        return valid(lat,lon)?new Place(in.getString(key),lat,lon):null;
     }
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b); atlas.save(b); save(b,"start",custom); save(b,"end",end);

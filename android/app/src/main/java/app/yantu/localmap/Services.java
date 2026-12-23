@@ -28,6 +28,8 @@ final class Services {
             while(offset[0]<encoded.length()) {
                 lat+=delta(encoded,offset); lon+=delta(encoded,offset);
                 if (path.size()>=100000) throw new JSONException("Line too big");
+                if (lat<-90000000L || lat>90000000L || lon<-180000000L || lon>180000000L)
+                    throw new JSONException("Point out of range");
                 path.add(new Place("",lat/1e6,lon/1e6));
             }
             if (path.size()<2) throw new JSONException("Empty route");
@@ -44,7 +46,7 @@ final class Services {
         }
         private static long delta(String s,int[] offset) throws JSONException {
             long value=0;
-            for (int shift=0; shift<30 && offset[0]<s.length(); shift+=5) {
+            for (int shift=0; shift<=30 && offset[0]<s.length(); shift+=5) {
                 int next=s.charAt(offset[0]++)-63;
                 if (next<0 || next>63) break;
                 value|=(long)(next&31)<<shift;
@@ -73,26 +75,37 @@ final class Services {
 
     // Submit-only queries, cached in RAM. Enforce one request per second across
     // configuration changes, including retries and concurrent activities.
-    private static final LinkedHashMap<String, List<Place>> cache=new LinkedHashMap<>();
+    private static final Object SEARCH_LOCK=new Object();
+    private static final LinkedHashMap<String, List<Place>> cache=new LinkedHashMap<>(32,0.75f,true);
     private static long lastSearch;
-    static synchronized List<Place> search(String q) throws Exception {
-        q=q.trim();
+    static List<Place> search(String q) throws Exception {
+        if (q==null) return Collections.emptyList();
+        q=q.replace('\u3000',' ').trim();
         if (q.isEmpty()) return Collections.emptyList();
-        if (cache.containsKey(q)) return cache.get(q);
         String[] pair=q.split("[,，]");
         if (pair.length==2) {
             try {
-                return Collections.singletonList(new Place(q,Double.parseDouble(pair[0]),Double.parseDouble(pair[1])));
+                return Collections.singletonList(new Place(q,
+                        Double.parseDouble(pair[0].trim()),Double.parseDouble(pair[1].trim())));
             } catch (IllegalArgumentException ignored) {}
         }
-        long pause=1100-(System.nanoTime()-lastSearch)/1000000;
-        if (lastSearch!=0 && pause>0) Thread.sleep(pause);
+        long pause;
+        synchronized (SEARCH_LOCK) {
+            List<Place> hit=cache.get(q);
+            if (hit!=null) return hit;
+            long now=System.nanoTime();
+            long elapsed=lastSearch==0 ? 1100L : (now-lastSearch)/1000000L;
+            pause=Math.max(0L,1100L-elapsed);
+            lastSearch=now+pause*1000000L;
+        }
+        if (pause>0) Thread.sleep(pause);
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        lastSearch=System.nanoTime();
         String body=request("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=zh-CN,en&q="+encode(q),null);
-        List<Place> result=parseResults(body);
-        if (cache.size()>=32) cache.remove(cache.keySet().iterator().next());
-        cache.put(q,result);
+        List<Place> result=Collections.unmodifiableList(parseResults(body));
+        synchronized (SEARCH_LOCK) {
+            if (cache.size()>=32) cache.remove(cache.keySet().iterator().next());
+            cache.put(q,result);
+        }
         return result;
     }
     static List<Place> parseResults(String body) throws JSONException {

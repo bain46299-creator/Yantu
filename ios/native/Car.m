@@ -66,6 +66,10 @@
     _trip = nil;
 }
 - (CPTravelEstimates *)estimate:(double)m time:(double)t {
+    if (!isfinite(m) || m < 0)
+        m = 0;
+    if (!isfinite(t) || t < 0)
+        t = 0;
     NSMeasurement *d = [[NSMeasurement alloc] initWithDoubleValue:m unit:[NSUnitLength meters]];
     return [[CPTravelEstimates alloc] initWithDistanceRemaining:d timeRemaining:t];
 }
@@ -169,7 +173,8 @@
     NSString *text = _state.instruction;
     if (!text.length)
         return;
-    double seconds = _state.remaining > 0 ? _state.eta * _state.untilTurn / _state.remaining : 0;
+    double seconds =
+        _state.remaining > 0 ? YClamp(_state.eta * _state.untilTurn / _state.remaining, 0, _state.eta) : 0;
     CPTravelEstimates *estimate = [self estimate:_state.untilTurn time:seconds];
     if (![_current isEqualToString:text]) {
         _current = text;

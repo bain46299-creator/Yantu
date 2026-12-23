@@ -22,7 +22,7 @@ def fetch():
         stream.seek(0)
         with ZipFile(stream) as z:
             for file in z.namelist():
-                if file.startswith('MapLibre.xcframework/ios-arm64/MapLibre.framework/'):
+                if file.startswith('MapLibre.xcframework/ios-arm64/MapLibre.framework/') and '..' not in Path(file).parts:
                     z.extract(file,DEST.parent.parent)
 if __name__=='__main__':
     fetch()

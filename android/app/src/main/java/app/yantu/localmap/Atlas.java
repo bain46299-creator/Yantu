@@ -5,8 +5,10 @@ import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import com.google.gson.JsonElement;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.*;
+import org.maplibre.android.exceptions.InvalidLatLngBoundsException;
 import org.maplibre.android.geometry.*;
 import org.maplibre.android.maps.*;
 import org.maplibre.android.style.layers.*;
@@ -21,6 +23,7 @@ class Atlas {
         void choose(Place p);
         void mapPressed();
         void loaded(boolean success);
+        default void tilted(boolean is3d) {}
     }
     private MapView view;
     private MapLibreMap map;
@@ -48,8 +51,14 @@ class Atlas {
         view.getMapAsync(m->{
             if(disposed) return;
             map=m;
+            map.addOnCameraIdleListener(()->{
+                if(!disposed && map!=null) callback.tilted(map.getCameraPosition().tilt>=15);
+            });
             map.addOnMapLongClickListener(p->{
-                callback.choose(new Place("地图标记",p.getLatitude(),p.getLongitude()));
+                LatLng wrapped=p.wrap();
+                double lat=Math.max(-90,Math.min(90,wrapped.getLatitude()));
+                double lon=wrapLon(wrapped.getLongitude());
+                if(valid(lat,lon)) callback.choose(new Place("地图标记",lat,lon));
                 return true;
             });
             map.addOnMapClickListener(p->{
@@ -58,10 +67,16 @@ class Atlas {
                         "poi-other","poi-park","poi-transit","poi-medical","poi-food","poi-culture");
                     for(Feature f:hits) if(f.geometry() instanceof Point) {
                         Point point=(Point)f.geometry();
+                        double lat=point.latitude(), lon=wrapLon(point.longitude());
+                        if(!valid(lat,lon)) continue;
                         for(String key:new String[]{"name:zh","name_zh","name","name:en"}) {
-                            if(f.hasNonNullValueForProperty(key)) {
-                                callback.choose(new Place(f.getStringProperty(key),point.latitude(),point.longitude()));
-                                return true;
+                            JsonElement el=f.getProperty(key);
+                            if(el!=null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                                String label=el.getAsString().trim();
+                                if(!label.isEmpty()) {
+                                    callback.choose(new Place(label,lat,lon));
+                                    return true;
+                                }
                             }
                         }
                     }
@@ -80,16 +95,18 @@ class Atlas {
         view.removeCallbacks(check);
         view.postDelayed(check,14000);
         map.setStyle(new Style.Builder().fromUri("asset://World.json"),s->{
-            if(disposed) return;
+            if(disposed || map==null) return;
             style=s;
-            s.addSource(new GeoJsonSource("trip",empty()));
-            s.addLayer(new LineLayer("edge","trip").withProperties(lineWidth(9f),lineColor(Color.WHITE),
-                    lineCap(Property.LINE_CAP_ROUND),lineJoin(Property.LINE_JOIN_ROUND)));
-            s.addLayer(new LineLayer("path","trip").withProperties(lineWidth(5.5f),lineColor(0xff007aff),
-                    lineCap(Property.LINE_CAP_ROUND),lineJoin(Property.LINE_JOIN_ROUND)));
-            circle("departure",0xff465367,6f);
-            circle("pin",0xffff334b,9f);
-            circle("gps",0xff0085ff,8f);
+            if(s.getSource("trip")==null) {
+                s.addSource(new GeoJsonSource("trip",empty()));
+                s.addLayer(new LineLayer("edge","trip").withProperties(lineWidth(9f),lineColor(Color.WHITE),
+                        lineCap(Property.LINE_CAP_ROUND),lineJoin(Property.LINE_JOIN_ROUND)));
+                s.addLayer(new LineLayer("path","trip").withProperties(lineWidth(5.5f),lineColor(0xff007aff),
+                        lineCap(Property.LINE_CAP_ROUND),lineJoin(Property.LINE_JOIN_ROUND)));
+                circle("departure",0xff465367,6f);
+                circle("pin",0xffff334b,9f);
+                circle("gps",0xff0085ff,8f);
+            }
             refresh();
         });
     }
@@ -123,16 +140,25 @@ class Atlas {
         }
     }
     void fit(int bottom) {
-        if(map==null || route==null || view.getHeight()==0) return;
+        if(map==null || route==null || route.path.size()<2 || view.getHeight()==0 || view.getWidth()==0) return;
         LatLngBounds.Builder box=new LatLngBounds.Builder();
         for(Place p:route.path) box.include(new LatLng(p.lat,p.lon));
         int gap=Math.round(38*view.getResources().getDisplayMetrics().density);
-        fly(CameraUpdateFactory.newLatLngBounds(box.build(),gap,gap*2,gap,Math.min(bottom+gap,view.getHeight()/2)));
+        int side=Math.min(gap,view.getWidth()/4);
+        int top=Math.min(gap*2,view.getHeight()/4);
+        int foot=Math.min(Math.max(gap,bottom+gap),view.getHeight()/2);
+        try {
+            fly(CameraUpdateFactory.newLatLngBounds(box.build(),side,top,side,foot));
+        } catch(InvalidLatLngBoundsException e) {
+            focus(route.path.get(0));
+        }
     }
     Place center() {
         if(map==null || map.getCameraPosition().target==null) return null;
         LatLng c=map.getCameraPosition().target.wrap();
-        return new Place("地图中心",c.getLatitude(),c.getLongitude());
+        double lat=Math.max(-90,Math.min(90,c.getLatitude()));
+        double lon=wrapLon(c.getLongitude());
+        return valid(lat,lon)?new Place("地图中心",lat,lon):null;
     }
     private void fly(CameraUpdate update) {
         if(ValueAnimator.areAnimatorsEnabled()) map.easeCamera(update,410);
@@ -140,6 +166,11 @@ class Atlas {
     }
     void focus(Place p) {
         if(map!=null) fly(CameraUpdateFactory.newLatLngZoom(new LatLng(p.lat,p.lon),15.65));
+    }
+    void follow(Place p) {
+        if(map==null) return;
+        double zoom=Math.max(15.65,map.getCameraPosition().zoom);
+        fly(CameraUpdateFactory.newLatLngZoom(new LatLng(p.lat,p.lon),zoom));
     }
     void north() { if(map!=null) fly(CameraUpdateFactory.bearingTo(0)); }
     boolean tilt() {

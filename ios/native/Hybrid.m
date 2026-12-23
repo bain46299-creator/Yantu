@@ -82,11 +82,13 @@
     if (map != _china || _detached)
         return;
     if (_localLayer == YTSatellite || _localLayer == YTHybrid) {
+        __weak YTMapViewController *owner = self;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_detached || self->_china != map || self->_localLayer < YTSatellite)
+            YTMapViewController *vc = owner;
+            if (!vc || vc->_detached || vc->_china != map || vc->_localLayer < YTSatellite)
                 return;
-            [self ytRestoreBase];
-            [self ytNotice:@"影像暂不可用，已恢复标准地图" transient:YES];
+            [vc ytRestoreBase];
+            [vc ytNotice:@"影像暂不可用，已恢复标准地图" transient:YES];
         });
     } else
         [self ytNotice:@"地图未载入，请检查网络或切换图源" transient:YES];

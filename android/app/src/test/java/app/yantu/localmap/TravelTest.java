@@ -79,4 +79,51 @@ public class TravelTest {
         assertTrue(guide.update(trip.path.get(2),4,200).title.contains("接近目的地"));
         assertFalse(new Services.Trip(new JSONObject(s.replace("index:2","index:200"))).canGuide);
     }
+    @Test public void coordinatesAvoidScientificNotationAndWrapLongitude() throws Exception {
+        Place nearZero=new Place(null,0.00005,-0.00004);
+        assertEquals("",nearZero.name);
+        String link=share(nearZero);
+        assertFalse(link.contains("E"));
+        assertTrue(link.contains("mlat=0.00005&mlon=-0.00004"));
+        assertEquals(-175.0,wrapLon(185.0),1e-9);
+        assertEquals(175.0,wrapLon(-185.0),1e-9);
+        assertEquals("30.250000,120.160000",Services.search("　30.25，　120.16 ").get(0).pair());
+    }
+    @Test public void polylineRejectsOutOfRangeAndDecodesLargeDelta() throws Exception {
+        // Delta of -358,000,000 microdegrees (~358 deg antimeridian step) requires shift=30.
+        String step=encodePolyline6(new long[][]{{0,179000000},{0,-179000000}});
+        JSONObject valid=new JSONObject("{trip:{summary:{length:222,time:3600},legs:[{shape:'"+step+"',maneuvers:[{instruction:'直行'}]}]}}");
+        Services.Trip cross=new Services.Trip(valid);
+        assertEquals(179.0,cross.path.get(0).lon,1e-6);
+        assertEquals(-179.0,cross.path.get(1).lon,1e-6);
+        String oob=encodePolyline6(new long[][]{{91000000,0},{91000000,100}});
+        JSONObject bad=new JSONObject("{trip:{summary:{length:1,time:60},legs:[{shape:'"+oob+"',maneuvers:[{instruction:'直行'}]}]}}");
+        assertThrows(JSONException.class,()->new Services.Trip(bad));
+    }
+    @Test public void distanceAndDurationFormatting() throws Exception {
+        assertEquals("1.0 公里",Guidance.distance(999.6));
+        assertEquals("999 米",Guidance.distance(999.4));
+        assertEquals("0 米",Guidance.distance(-10));
+        assertEquals("0 米",Guidance.distance(Double.NaN));
+        assertEquals("15 分钟",MainActivity.formatDuration(15));
+        assertEquals("1 小时",MainActivity.formatDuration(60));
+        assertEquals("2 小时 5 分钟",MainActivity.formatDuration(125));
+        JSONObject unguidable=new JSONObject("{trip:{summary:{length:0.02,time:50},legs:[{shape:'??gEgE',maneuvers:[{instruction:'直行'}]}]}}");
+        assertThrows(IllegalArgumentException.class,()->new Guidance(new Services.Trip(unguidable)));
+    }
+    private static String encodePolyline6(long[][] points) {
+        StringBuilder sb=new StringBuilder();
+        long prevLat=0, prevLon=0;
+        for(long[] pt:points) {
+            encodeValue(sb,pt[0]-prevLat);
+            encodeValue(sb,pt[1]-prevLon);
+            prevLat=pt[0]; prevLon=pt[1];
+        }
+        return sb.toString();
+    }
+    private static void encodeValue(StringBuilder sb,long v) {
+        long u=v<0?~(v<<1):(v<<1);
+        while(u>=0x20) { sb.append((char)((0x20|(u&0x1f))+63)); u>>>=5; }
+        sb.append((char)(u+63));
+    }
 }

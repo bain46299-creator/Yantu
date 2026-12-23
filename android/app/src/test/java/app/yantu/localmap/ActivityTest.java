@@ -118,4 +118,35 @@ public class ActivityTest {
         assertNotNull(find("在沿途预览路线"));
         assertNotNull(find("在高德地图规划步行路线"));
     }
+    @Test public void swapOriginAndDestinationReversesRoute() {
+        Place hz=new Place("杭州",30.2,120.1);
+        screen.choose(SH); click("我的位置");
+        screen.choose(hz);
+        click("交换起点和终点");
+        click("在高德地图规划驾车路线");
+        Intent intent=shadowOf(screen).getNextStartedActivity();
+        assertEquals("31.23",intent.getData().getQueryParameter("slat"));
+        assertEquals("30.2",intent.getData().getQueryParameter("dlat"));
+    }
+    @Test public void tiltCallbackSyncsButtonAndCorruptStorageIsTolerated() {
+        screen.tilted(true);
+        assertNotNull(find("2D"));
+        screen.tilted(false);
+        assertNotNull(find("3D"));
+        screen.getSharedPreferences("places",Context.MODE_PRIVATE).edit()
+                .putString("saved","[{\"name\":\"坏点\",\"lat\":999,\"lon\":0},{\"name\":\"上海人民广场\",\"lat\":31.23,\"lon\":121.47}]")
+                .apply();
+        screen.choose(SH);
+        assertNotNull(find("取消收藏"));
+    }
+    @Test public void corruptSavedInstanceStateRecoversSafely() {
+        Bundle bad=new Bundle();
+        bad.putString("mode","UNKNOWN_MODE");
+        bad.putString("end","坏点");
+        bad.putDouble("endLat",Double.NaN);
+        bad.putDouble("endLon",Double.POSITIVE_INFINITY);
+        ActivityController<TestActivity> restored=Robolectric.buildActivity(TestActivity.class).create(bad).start().resume();
+        assertNotNull(restored.get());
+        restored.pause().stop().destroy();
+    }
 }

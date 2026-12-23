@@ -330,25 +330,32 @@
         f.autocapitalizationType = UITextAutocapitalizationTypeNone;
     }];
     __weak UIAlertController *box = sheet;
+    __weak YTMapViewController *owner = self;
     [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     if (YTKey().length)
         [sheet addAction:[UIAlertAction actionWithTitle:@"移除密钥"
                                                   style:UIAlertActionStyleDestructive
                                                 handler:^(UIAlertAction *a) {
+                                                    YTMapViewController *vc = owner;
+                                                    if (!vc || vc->_detached)
+                                                        return;
                                                     BOOL cleared = YTSetKey(nil);
                                                     [NSUserDefaults.standardUserDefaults
                                                         removeObjectForKey:@"yt.world.tomtom"];
-                                                    [self ytApply:YTOSM style:YTStyle()];
+                                                    [vc ytApply:YTOSM style:YTStyle()];
                                                     if (!cleared)
-                                                        [self ytNotice:@"未能清除钥匙串记录" transient:YES];
+                                                        [vc ytNotice:@"未能清除钥匙串记录" transient:YES];
                                                 }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"验证并使用"
                                               style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction *a) {
+                                                YTMapViewController *vc = owner;
+                                                if (!vc || vc->_detached)
+                                                    return;
                                                 NSString *key = [box.textFields.firstObject.text
                                                     stringByTrimmingCharactersInSet:
                                                         NSCharacterSet.whitespaceAndNewlineCharacterSet];
-                                                [self ytCheck:layer key:key save:YES keepLocal:keepLocal];
+                                                [vc ytCheck:layer key:key save:YES keepLocal:keepLocal];
                                             }]];
     [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -374,7 +381,9 @@
     _tomCheck = [NSURLSession.sharedSession
         dataTaskWithRequest:request
           completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-              NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+              NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class]
+                                     ? [(NSHTTPURLResponse *)response statusCode]
+                                     : 0;
               dispatch_async(dispatch_get_main_queue(), ^{
                   YTMapViewController *vc = owner;
                   if (!vc || version != vc->_requestNumber || vc->_detached)

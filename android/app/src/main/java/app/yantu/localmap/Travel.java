@@ -1,19 +1,32 @@
 package app.yantu.localmap;
 
 import java.io.*;
+import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.util.*;
 import java.util.regex.*;
 
 final class Travel {
+    static boolean valid(double lat, double lon) {
+        return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+    }
+    static double wrapLon(double lon) {
+        if (!Double.isFinite(lon)) return Double.NaN;
+        double w = Math.IEEEremainder(lon, 360);
+        return Math.max(-180, Math.min(180, w));
+    }
+    static String coord(double value) {
+        if (value == 0) return "0";
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
     // Coordinates inside the application are always WGS84, including MapLibre and GPS.
     static final class Place {
         final String name;
         final double lat, lon;
         Place(String name, double lat, double lon) {
-            if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180))
+            if (!valid(lat, lon))
                 throw new IllegalArgumentException("Invalid WGS84 point");
-            this.name = name;
+            this.name = name == null ? "" : name;
             this.lat = lat;
             this.lon = lon;
         }
@@ -76,7 +89,7 @@ final class Travel {
     }
 
     static String encode(String s) {
-        try { return URLEncoder.encode(s,"UTF-8").replace("+","%20"); }
+        try { return URLEncoder.encode(s==null?"":s,"UTF-8").replace("+","%20"); }
         catch (UnsupportedEncodingException e) { throw new AssertionError(e); }
     }
     // Leave the origin unspecified for current-location handoffs. The target app asks
@@ -85,10 +98,10 @@ final class Travel {
         if (live && (mode!=Mode.EBIKE || custom!=null)) throw new IllegalArgumentException();
         if (region.domestic(custom,end)) {
             if (live) return "amapuri://openFeature?featureName=OnRideNavi&rideType=elebike"
-                    +"&sourceApplication=Yantu&dev=1&lat="+end.lat+"&lon="+end.lon;
+                    +"&sourceApplication=Yantu&dev=1&lat="+coord(end.lat)+"&lon="+coord(end.lon);
             return "amapuri://route/plan/?sourceApplication=Yantu&dev=1&t="+mode.amap
-                   +"&dlat="+end.lat+"&dlon="+end.lon+"&dname="+encode(end.name)
-                   +(custom==null?"":"&slat="+custom.lat+"&slon="+custom.lon+"&sname="+encode(custom.name))
+                   +"&dlat="+coord(end.lat)+"&dlon="+coord(end.lon)+"&dname="+encode(end.name)
+                   +(custom==null?"":"&slat="+coord(custom.lat)+"&slon="+coord(custom.lon)+"&sname="+encode(custom.name))
                    +(mode==Mode.EBIKE?"&rideType=elebike":mode==Mode.BIKE?"&rideType=bike":"");
         }
         if (mode.google==null) return null;
@@ -99,6 +112,7 @@ final class Travel {
         return "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint="+p.pair();
     }
     static String share(Place p) {
-        return "https://www.openstreetmap.org/?mlat="+p.lat+"&mlon="+p.lon+"#map=16/"+p.lat+"/"+p.lon;
+        String lat = coord(p.lat), lon = coord(p.lon);
+        return "https://www.openstreetmap.org/?mlat="+lat+"&mlon="+lon+"#map=16/"+lat+"/"+lon;
     }
 }

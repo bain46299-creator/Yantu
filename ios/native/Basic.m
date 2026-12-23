@@ -129,7 +129,7 @@
 - (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text {
     [_task cancel];
     _task = nil;
-    _open.enabled = NO;
+    _open.enabled = (_item != nil);
     _status.text = @"输入城市与地名后轻点搜索";
 }
 - (void)searchBarSearchButtonClicked:(UISearchBar *)bar {

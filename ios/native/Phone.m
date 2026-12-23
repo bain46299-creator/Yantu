@@ -544,14 +544,20 @@ typedef enum { Browse, Find, Detail, Guide } Page;
         return;
     }
     if (_trip.authorized && _trip.gps.accuracyAuthorization == CLAccuracyAuthorizationReducedAccuracy) {
+        __weak YTMapViewController *owner = self;
         [_trip.gps
             requestTemporaryFullAccuracyAuthorizationWithPurposeKey:@"Route"
                                                          completion:^(NSError *error) {
-                                                             if (self->_trip.gps.accuracyAuthorization ==
-                                                                 CLAccuracyAuthorizationFullAccuracy)
-                                                                 [self ytFollow];
-                                                             else
-                                                                 [self ytOpenSettings];
+                                                             dispatch_async(dispatch_get_main_queue(), ^{
+                                                                 YTMapViewController *vc = owner;
+                                                                 if (!vc || vc->_detached)
+                                                                     return;
+                                                                 if (vc->_trip.gps.accuracyAuthorization ==
+                                                                     CLAccuracyAuthorizationFullAccuracy)
+                                                                     [vc ytFollow];
+                                                                 else
+                                                                     [vc ytOpenSettings];
+                                                             });
                                                          }];
         return;
     }
@@ -1001,7 +1007,7 @@ typedef enum { Browse, Find, Detail, Guide } Page;
         [_trip start];
 }
 - (void)ytAlternate:(UIButton *)button {
-    if ((NSUInteger)button.tag < _trip.routes.count) {
+    if (button.tag >= 0 && (NSUInteger)button.tag < _trip.routes.count) {
         _manualPan = NO;
         _body.contentOffset = CGPointZero;
         [_trip select:_trip.routes[button.tag]];
@@ -1037,9 +1043,9 @@ typedef enum { Browse, Find, Detail, Guide } Page;
                                 : MKDirectionsTransportTypeCycling];
 }
 - (void)ytOpenMaps {
-    NSString *mode = _trip.mode == 1   ? MKLaunchOptionsDirectionsModeDriving
-                     : _trip.mode == 2 ? MKLaunchOptionsDirectionsModeWalking
-                                       : MKLaunchOptionsDirectionsModeCycling;
+    NSString *mode = _trip.mode == MKDirectionsTransportTypeAutomobile ? MKLaunchOptionsDirectionsModeDriving
+                     : _trip.mode == MKDirectionsTransportTypeWalking  ? MKLaunchOptionsDirectionsModeWalking
+                                                                       : MKLaunchOptionsDirectionsModeCycling;
     [self ytOpenMode:mode];
 }
 - (void)ytOpenMode:(NSString *)mode {
@@ -1052,11 +1058,16 @@ typedef enum { Browse, Find, Detail, Guide } Page;
         [_trip.destination openInMapsWithLaunchOptions:options];
 }
 - (void)ytShare {
+    if (!_trip.destination || _detached || self.presentedViewController)
+        return;
     CLLocationCoordinate2D d = _trip.destination.location.coordinate;
+    if (!CLLocationCoordinate2DIsValid(d))
+        return;
     NSString *start = @"";
     if (_trip.origin) {
         CLLocationCoordinate2D c = _trip.origin.location.coordinate;
-        start = [NSString stringWithFormat:@"saddr=%.7f,%.7f&", c.latitude, c.longitude];
+        if (CLLocationCoordinate2DIsValid(c))
+            start = [NSString stringWithFormat:@"saddr=%.7f,%.7f&", c.latitude, c.longitude];
     }
     NSURL *link =
         _trip.mode == YTElectricMode
@@ -1066,9 +1077,11 @@ typedef enum { Browse, Find, Detail, Guide } Page;
                   URLWithString:[NSString
                                     stringWithFormat:@"https://maps.apple.com/?%@daddr=%.7f,%.7f&dirflg=%@",
                                                      start, d.latitude, d.longitude,
-                                                     _trip.mode == 1   ? @"d"
-                                                     : _trip.mode == 2 ? @"w"
-                                                                       : @"b"]];
+                                                     _trip.mode == MKDirectionsTransportTypeAutomobile ? @"d"
+                                                     : _trip.mode == MKDirectionsTransportTypeWalking  ? @"w"
+                                                                                                       : @"b"]];
+    if (!link)
+        return;
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[ link ]
                                                                         applicationActivities:nil];
     sheet.popoverPresentationController.sourceView = _panel;
