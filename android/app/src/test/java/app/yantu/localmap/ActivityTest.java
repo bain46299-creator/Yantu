@@ -173,9 +173,18 @@ public class ActivityTest {
         assertNotNull(dialog);
         assertTrue(dialog.isShowing());
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
         Intent web=shadowOf(act).getNextStartedActivity();
         assertNotNull(web);
         assertTrue(String.valueOf(web.getData()).startsWith("https://uri.amap.com/navigation?"));
+        // Also verify switching to in-app cycling preview via the neutral button.
+        assertTrue(btn.performClick());
+        android.app.AlertDialog dialog2=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog2);
+        assertTrue(dialog2.isShowing());
+        dialog2.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertNotNull(find(act.getWindow().getDecorView(),"在沿途预览路线"));
         c.pause().stop().destroy();
     }
 }
