@@ -158,7 +158,8 @@ public class MainActivity extends Activity implements Atlas.Delegate, LocationLi
         tools.setVisibility(free>=dp(300)?View.VISIBLE:View.INVISIBLE);
         // setMaxWidth requests layout even for equal values. Never trigger a layout loop
         // while the sheet moves or the keyboard changes the available viewport.
-        int maxWidth=Math.max(dp(100),overlay.getWidth()-dp(free>=dp(300)?92:26));
+        int availW=overlay.getWidth()-overlay.getPaddingLeft()-overlay.getPaddingRight();
+        int maxWidth=Math.max(dp(100),availW-dp(free>=dp(300)?92:26));
         if(credits.getMaxWidth()!=maxWidth) credits.setMaxWidth(maxWidth);
     }
     @Override public void loaded(boolean ok) {

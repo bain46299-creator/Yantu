@@ -241,6 +241,9 @@ typedef enum { Browse, Find, Detail, Guide } Page;
     [self positionChanged];
     [self.view setNeedsLayout];
 }
+- (void)dealloc {
+    [self ytStopLink];
+}
 - (void)ytDetach {
     _detached = YES;
     [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -324,9 +327,10 @@ typedef enum { Browse, Find, Detail, Guide } Page;
     grip.hidden = _page == Guide;
     double inset = 14 + 3 * t;
     double profileSpace = _page == Find && _slot >= 4 ? 0 : 50;
-    _well.frame = Box(inset, 12, w - inset * 2 - profileSpace, 42);
-    _field.frame = Box(39, 0, w - inset * 2 - profileSpace - 81, 42);
-    _mic.frame = Box(_well.bounds.size.width - 42, 0, 42, 42);
+    double wellW = MAX(0, w - inset * 2 - profileSpace);
+    _well.frame = Box(inset, 12, wellW, 42);
+    _field.frame = Box(39, 0, MAX(0, wellW - 81), 42);
+    _mic.frame = Box(MAX(0, wellW - 42), 0, 42, 42);
     _profile.frame = Box(w - inset - 42, 12, 42, 42);
     NSString *placeholder = _slot     ? [NSString stringWithFormat:@"设置%@", SlotName(_slot)]
                             : t < .35 ? @"沿途地图"
@@ -858,6 +862,12 @@ typedef enum { Browse, Find, Detail, Guide } Page;
     CLLocationCoordinate2D c =
         _china ? [_china convertPoint:[g locationInView:_china] toCoordinateFromView:_china]
                : [_map convertPoint:[g locationInView:_map] toCoordinateFromView:_map];
+    if (!isfinite(c.latitude) || !isfinite(c.longitude))
+        return;
+    while (c.longitude > 180.)
+        c.longitude -= 360.;
+    while (c.longitude < -180.)
+        c.longitude += 360.;
     if (!CLLocationCoordinate2DIsValid(c))
         return;
     MKMapItem *place = [[MKMapItem alloc] initWithLocation:[[CLLocation alloc] initWithLatitude:c.latitude

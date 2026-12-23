@@ -157,6 +157,10 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
     [self position];
 }
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
+    if ([error.domain isEqualToString:kCLErrorDomain] && error.code == kCLErrorLocationUnknown)
+        return;
+    [_expiry invalidate];
+    _expiry = nil;
     _fix = nil;
     [self position];
 }
@@ -233,6 +237,7 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
     _gps.distanceFilter = 3;
     _gps.desiredAccuracy = kCLLocationAccuracyBest;
     _gps.allowsBackgroundLocationUpdates = NO;
+    UIApplication.sharedApplication.idleTimerDisabled = NO;
     [self changed];
 }
 - (void)preview:(MKMapItem *)place mode:(MKDirectionsTransportType)mode {
@@ -339,6 +344,7 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
     _gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation;
     _gps.allowsBackgroundLocationUpdates = YES;
     _gps.showsBackgroundLocationIndicator = YES;
+    UIApplication.sharedApplication.idleTimerDisabled = YES;
     _rerouteTime = 0;
     [self advance:_fix];
     [self changed];
@@ -397,6 +403,7 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
         _gps.allowsBackgroundLocationUpdates = NO;
         _gps.desiredAccuracy = kCLLocationAccuracyBest;
         _gps.distanceFilter = 3;
+        UIApplication.sharedApplication.idleTimerDisabled = NO;
         [self speak:_instruction];
         [self changed];
         return;
@@ -418,12 +425,18 @@ static void SaveFirst(NSString *key, MKMapItem *item) {
     NSInteger cue = index * 2 + (_untilTurn <= 80 ? 1 : 0);
     if (_untilTurn <= 450 && cue != _announced) {
         _announced = cue;
-        [self speak:[NSString stringWithFormat:@"%@后，%@", Distance(_untilTurn), text]];
+        [self speak:_untilTurn >= 10 ? [NSString stringWithFormat:@"%@后，%@", Distance(_untilTurn), text]
+                                     : text];
     }
 }
 - (void)speak:(NSString *)text {
-    if (_muted)
+    if (_muted || !text.length)
         return;
+    AVAudioSession *audio = [AVAudioSession sharedInstance];
+    [audio setCategory:AVAudioSessionCategoryPlayback
+           withOptions:AVAudioSessionCategoryOptionMixWithOthers | AVAudioSessionCategoryOptionDuckOthers
+                 error:NULL];
+    [audio setActive:YES error:NULL];
     if (!_speech)
         _speech = [[AVSpeechSynthesizer alloc] init];
     [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];

@@ -58,7 +58,7 @@ def properties(name, target):
                                         UISceneConfigurations=scenes))
     if not basic:
         info.update(
-            UIBackgroundModes=['location'],
+            UIBackgroundModes=['location', 'audio'],
             NSLocationWhenInUseUsageDescription='在地图显示位置。选择目的地后，起终点坐标将用于系统地图规划大陆路线或 Valhalla 规划海外路线。导航时锁屏后仍会更新位置。',
             NSLocationTemporaryUsageDescriptionDictionary={'Route': '精确位置用于识别所处道路和到转弯处的距离。'},
             NSMicrophoneUsageDescription='轻点麦克风后录入要搜索的地点名称。',

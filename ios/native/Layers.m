@@ -69,8 +69,8 @@
 - (void)ytStreet {
     if (_street || self.presentedViewController)
         return;
-    BOOL usePin = _pin && _page == Detail && !_manualPan;
-    CLLocationCoordinate2D target = usePin ? _pin.coordinate : [self ytMapCenter];
+    BOOL usePin = _trip.destination && _page == Detail && !_manualPan;
+    CLLocationCoordinate2D target = usePin ? _trip.destination.location.coordinate : [self ytMapCenter];
     if (!CLLocationCoordinate2DIsValid(target))
         return;
     if ((_china ? _china.region.span.latitudeDelta > .25 : _map.zoomLevel < 11) && !usePin) {
@@ -244,8 +244,10 @@
     for (id<MLNFeature> feature in [_map visibleFeaturesAtPoint:pt]) {
         if (![feature isKindOfClass:MLNPointFeature.class])
             continue;
-        NSString *name =
-            YTText([feature attributeForKey:@"name:zh"]) ?: YTText([feature attributeForKey:@"name"]);
+        NSString *name = YTText([feature attributeForKey:@"name:zh"])
+                             ?: YTText([feature attributeForKey:@"name_zh"])
+                             ?: YTText([feature attributeForKey:@"name"])
+                             ?: YTText([feature attributeForKey:@"name:en"]);
         if (name.length) {
             [self ytChoose:YTPlace(feature.coordinate, name, nil)];
             return;

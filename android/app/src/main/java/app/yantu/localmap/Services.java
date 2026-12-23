@@ -89,16 +89,24 @@ final class Services {
                         Double.parseDouble(pair[0].trim()),Double.parseDouble(pair[1].trim())));
             } catch (IllegalArgumentException ignored) {}
         }
-        long pause;
+        long pause, prev, slot;
         synchronized (SEARCH_LOCK) {
             List<Place> hit=cache.get(q);
             if (hit!=null) return hit;
             long now=System.nanoTime();
+            prev=lastSearch;
             long elapsed=lastSearch==0 ? 1100L : (now-lastSearch)/1000000L;
             pause=Math.max(0L,1100L-elapsed);
-            lastSearch=now+pause*1000000L;
+            slot=now+pause*1000000L;
+            lastSearch=slot;
         }
-        if (pause>0) Thread.sleep(pause);
+        if (pause>0) {
+            try { Thread.sleep(pause); }
+            catch (InterruptedException e) {
+                synchronized (SEARCH_LOCK) { if (lastSearch==slot) lastSearch=prev; }
+                throw e;
+            }
+        }
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         String body=request("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=zh-CN,en&q="+encode(q),null);
         List<Place> result=Collections.unmodifiableList(parseResults(body));

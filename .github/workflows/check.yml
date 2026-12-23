@@ -49,3 +49,45 @@ jobs:
           persist-credentials: false
       - run: python3 style.py && git diff --exit-code -- World.json
       - run: cc -std=c11 -Wall -Werror test_motion.c -lm -o test_motion && ./test_motion
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: ios/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select latest Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Using Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+      - name: Build and verify unsigned iOS IPAs
+        run: |
+          python3 fetch_maplibre.py
+          python3 style.py
+          git diff --exit-code -- World.json
+          python3 package.py
+          python3 verify.py
+          python3 package.py --basic
+          python3 verify.py --basic
+          python3 package.py --carplay
+          python3 verify.py --carplay
+      - name: Run ARM64 launch and e-bike control-flow tests
+        run: |
+          python3 -m venv /tmp/yt-test-venv
+          /tmp/yt-test-venv/bin/pip install --quiet lief unicorn
+          /tmp/yt-test-venv/bin/python test_launch.py ../build/native/Yantu-2.5-unsigned.ipa ../build/basic/YantuBasic-2.5-unsigned.ipa ../build/carplay/YantuCarPlay-2.5-unsigned.ipa
+          /tmp/yt-test-venv/bin/python test_bike.py ../build/native/Yantu-2.5-unsigned.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: Yantu-iOS-unsigned
+          path: |
+            ios/build/native/Yantu-2.5-unsigned.ipa
+            ios/build/basic/YantuBasic-2.5-unsigned.ipa
+          retention-days: 7
+          if-no-files-found: error

@@ -113,6 +113,12 @@
     [_task cancel];
     _task = nil;
     CLLocationCoordinate2D c = [_map convertPoint:[gesture locationInView:_map] toCoordinateFromView:_map];
+    if (!isfinite(c.latitude) || !isfinite(c.longitude))
+        return;
+    while (c.longitude > 180.)
+        c.longitude -= 360.;
+    while (c.longitude < -180.)
+        c.longitude += 360.;
     if (!(fabs(c.latitude) <= 90 && fabs(c.longitude) <= 180))
         return;
     MKMapItem *place;
