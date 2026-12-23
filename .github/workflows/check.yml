@@ -50,7 +50,7 @@ jobs:
       - run: python3 style.py && git diff --exit-code -- World.json
       - run: cc -std=c11 -Wall -Werror test_motion.c -lm -o test_motion && ./test_motion
   ios:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 25
     defaults:
       run:
