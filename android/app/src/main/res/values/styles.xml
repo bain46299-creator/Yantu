@@ -1,0 +1,13 @@
+<resources>
+    <item type="id" name="search_field" />
+    <string name="accuracy">± %1$d 米</string>
+    <string name="app_name">沿途地图</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#006BEF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">#F4F2EA</item>
+    </style>
+</resources>

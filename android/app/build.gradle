@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.yantu.localmap'
+    compileSdk 35
+    testOptions.unitTests.includeAndroidResources = true
+    packaging.jniLibs.useLegacyPackaging = true
+    defaultConfig {
+        applicationId 'app.yantu.localmap'
+        minSdk 26
+        targetSdk 35
+        versionCode 25
+        versionName '2.5.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/mapAssets')
+}
+
+// One map style and service-region dataset for both platforms.
+tasks.register('copyMapAssets', Copy) {
+    from '../../ios/native'
+    include 'World.json', 'ServiceAreas.inc', 'MapLibre-LICENSE.txt'
+    into layout.buildDirectory.dir('generated/mapAssets')
+}
+preBuild.dependsOn 'copyMapAssets'
+
+dependencies {
+    implementation 'org.maplibre.gl:android-sdk:11.13.0'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250107'
+}
